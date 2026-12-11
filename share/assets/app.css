@@ -91,7 +91,16 @@
 .mi .hbar-track { background:#f1f1f1; border-radius:4px; height:10px; overflow:hidden; }
 .mi .hbar-fill { background:var(--s1); height:100%; border-radius:0 4px 4px 0; }
 .mi .hbar-val { text-align:right; color:var(--text); font-variant-numeric:tabular-nums; }
-.mi .hbar-val small, .mi .hbar-label small { color:var(--text-2); }/* Página do WHM (fora do tema) */
+.mi .hbar-val small, .mi .hbar-label small { color:var(--text-2); }/* Dentro do layout do WHM: neutraliza estilos do Bootstrap com os mesmos nomes de classe */
+.mi label { font-weight: inherit; margin: 0; display: inline; max-width: none; }
+.mi .field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.mi .panel { box-shadow: none; }
+.mi .card { display: block; }
+.mi .nav > a { display: inline-block; }
+.mi h1, .mi h2, .mi h3 { line-height: 1.3; }
+.mi table.t { margin-bottom: 0; background: transparent; }
+.mi input[type=checkbox] { margin: 0 4px 0 0; vertical-align: -2px; }
+/* Página do WHM (fora do tema) */
 body.mi-page { margin:0; background:#f6f7f9; }
 .mi.wrap { max-width:1280px; margin:0 auto; padding:20px; }
 /* Ordenação de tabelas (app.js) */

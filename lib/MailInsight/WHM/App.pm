@@ -44,7 +44,7 @@ sub run {
         $self->_init_lang;
 
         if ( !$self->{acl}->allowed ) {
-            $req->send( $self->layout( t('access_denied'), '<div class="flash bad">' . e( t('access_denied_text') ) . '</div>', 0 ) );
+            $self->send_page( $self->layout( t('access_denied'), '<div class="flash bad">' . e( t('access_denied_text') ) . '</div>', 0 ) );
             return 1;
         }
 
@@ -68,7 +68,7 @@ sub run {
         );
         my $m = $pages{ $self->{page} } || 'page_dashboard';
         $m = 'denied' if ( $self->{page} eq 'reputation' || $self->{page} eq 'settings' ) && !$self->{acl}->root;
-        $req->send( $self->layout( t('app_name'), $self->$m ) );
+        $self->send_page( $self->layout( t('app_name'), $self->$m ) );
         1;
     };
     if ( !$ok ) {
@@ -149,15 +149,23 @@ sub layout {
     my $js  = MailInsight::UI::Html::asset('app.js');
     ( my $lang = MailInsight::UI::Lang::code() ) =~ tr/_/-/;
 
-    return qq{<!DOCTYPE html><html lang="$lang"><head><meta charset="utf-8">}
-      . qq{<meta name="viewport" content="width=device-width, initial-scale=1"><title>} . e($title) . qq{</title><style>$css</style></head>}
-      . qq{<body class="mi-page"><div class="mi wrap" data-locale="} . MailInsight::UI::Html::locale() . '">'
+    # Só o conteúdo: o Request coloca dentro do layout do WHM (menu lateral e topo)
+    $self->{title} = $title;
+    $self->{lang}  = $lang;
+    return qq{<style>$css</style><div class="mi wrap" data-locale="} . MailInsight::UI::Html::locale() . '">'
       . '<div class="top"><div class="brand"><div class="logo">@</div><div><h1>' . e( t('app_name') ) . '</h1>'
       . '<small class="muted">' . e( t('app_tagline') ) . '</small></div></div>'
       . qq{<div class="row-actions">$collect <span class="seg">$langs</span></div></div>}
       . $navhtml . $flash . $content
-      . '<div class="footer">Mail Insight ' . e($MailInsight::VERSION) . ' · <a href="../../">' . e( t('back_whm') ) . '</a></div>'
-      . qq{</div><script>$js</script></body></html>};
+      . '<div class="footer">Mail Insight ' . e($MailInsight::VERSION) . '</div>'
+      . qq{</div><script>$js</script>};
+}
+
+# Envia a página dentro do layout do WHM
+sub send_page {
+    my ( $self, $inner ) = @_;
+    $self->{req}->send_whm( $self->{title} || t('app_name'), $inner, $self->{lang} || 'pt-BR' );
+    return;
 }
 
 sub open_alerts_count {
@@ -817,7 +825,7 @@ sub handle_action {
         my $html = '<div class="panel"><h2>' . e( t( 'password_changed', mailbox => $mailbox ) ) . '</h2><p>' . e( t('password_once') ) . '</p>'
           . '<p><span class="pw mono">' . e( $r->{password} ) . '</span></p><p><a class="btn primary" href="' . e( url( BASE, page => 'account', user => $user ) ) . '">'
           . e( t('btn_back') ) . '</a></p></div>';
-        return $req->send( $self->layout( t('app_name'), $html ) );
+        return $self->send_page( $self->layout( t('app_name'), $html ) );
     }
     if ( $do eq 'alert_resolve' ) {
         my $id    = $req->p('id');

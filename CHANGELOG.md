@@ -3,6 +3,12 @@
 Todas as mudanças relevantes do Mail Insight ficam registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.0.1] - 2026-12-11
+
+### Corrigido
+- A tela do WHM agora abre dentro do layout do próprio WHM, com o menu lateral e o topo, como os demais plugins (ex.: CSF). Usa o template `master_templates/master.tmpl` do cPanel.
+- Ajustes de CSS para conviver com o Bootstrap do WHM.
+
 ## [1.0.0] - 2026-12-11
 
 ### Adicionado

@@ -27,6 +27,7 @@ DATA=/var/cpanel/mailinsight
 PERL=/usr/local/cpanel/3rdparty/bin/perl
 WHM_CGI=/usr/local/cpanel/whostmgr/docroot/cgi/mailinsight
 WHM_ICON=/usr/local/cpanel/whostmgr/docroot/addon_plugins/mailinsight.png
+WHM_TMPL=/usr/local/cpanel/whostmgr/docroot/templates/mailinsight.tmpl
 CP_THEME=/usr/local/cpanel/base/frontend/jupiter/mailinsight
 CP_UAPI=/usr/local/cpanel/Cpanel/API/MailInsight.pm
 CP_ADMINBIN=/usr/local/cpanel/bin/admin/MailInsight
@@ -93,9 +94,10 @@ ok "aplicação e comando 'mailinsight'"
 
 # ----------------------------------------------------------------------------- WHM
 say "Instalando o plugin no WHM"
-mkdir -p "$WHM_CGI" "$(dirname "$WHM_ICON")"
+mkdir -p "$WHM_CGI" "$(dirname "$WHM_ICON")" "$(dirname "$WHM_TMPL")"
 install -o root -g root -m 0755 "$SRC/whm/index.cgi" "$WHM_CGI/index.cgi"
 install -o root -g root -m 0644 "$SRC/whm/mailinsight.png" "$WHM_ICON"
+install -o root -g root -m 0644 "$SRC/whm/mailinsight.tmpl" "$WHM_TMPL"    # layout do WHM (menu lateral)
 install -o root -g root -m 0644 "$SRC/whm/mailinsight.conf" "$APP/mailinsight.conf"
 /usr/local/cpanel/bin/register_appconfig "$APP/mailinsight.conf" >/dev/null
 ok "WHM → Plugins → Mail Insight"

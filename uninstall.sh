@@ -36,7 +36,7 @@ rm -rf /usr/local/cpanel/bin/admin/MailInsight
 echo "==> Removendo o plugin do WHM"
 /usr/local/cpanel/bin/unregister_appconfig mailinsight >/dev/null 2>&1 || true
 rm -rf /usr/local/cpanel/whostmgr/docroot/cgi/mailinsight
-rm -f /usr/local/cpanel/whostmgr/docroot/addon_plugins/mailinsight.png
+rm -f /usr/local/cpanel/whostmgr/docroot/addon_plugins/mailinsight.png /usr/local/cpanel/whostmgr/docroot/templates/mailinsight.tmpl
 
 echo "==> Removendo a aplicação"
 rm -rf "$APP"

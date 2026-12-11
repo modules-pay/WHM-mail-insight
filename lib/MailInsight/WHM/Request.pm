@@ -109,6 +109,47 @@ sub send {
     return;
 }
 
+# Página dentro do layout do WHM (menu lateral, topo e rodapé), como o CSF faz:
+# o conteúdo vai para o template whostmgr/docroot/templates/mailinsight.tmpl, que usa
+# master_templates/master.tmpl. Sem o template (fora do cPanel), envia uma página completa.
+our $TEMPLATE = 'mailinsight.tmpl';
+
+sub send_whm {
+    my ( $self, $title, $inner, $lang ) = @_;
+    my $bytes = $inner;
+    utf8::encode($bytes) if utf8::is_utf8($bytes);
+
+    my $tmpl = "/usr/local/cpanel/whostmgr/docroot/templates/$TEMPLATE";
+    if ( !$ENV{MI_NO_WHM_CHROME} && -f $tmpl ) {
+        my $ok = eval {
+            require Cpanel::Template;
+            binmode STDOUT;
+            if ( !$self->{sent} ) {
+                print join( "\r\n", 'Content-Type: text/html; charset=utf-8', 'X-Frame-Options: SAMEORIGIN', 'Cache-Control: no-store', @{ $self->{headers} } ), "\r\n\r\n";
+                $self->{sent} = 1;
+            }
+            Cpanel::Template::process_template( 'whostmgr', {
+                template_file => $TEMPLATE,
+                print         => 1,
+                data          => { html => $bytes },
+            } );
+            1;
+        };
+        return if $ok;
+        return $self->send($inner) if !$self->{sent};    # o template falhou antes de imprimir
+        print $bytes;                                     # cabeçalho já saiu: entrega só o conteúdo
+        return;
+    }
+
+    my $t = $title;
+    $t =~ s/&/&amp;/g;
+    $t =~ s/</&lt;/g;
+    $self->send( qq{<!DOCTYPE html><html lang="$lang"><head><meta charset="utf-8">}
+          . qq{<meta name="viewport" content="width=device-width, initial-scale=1"><title>$t</title></head>}
+          . qq{<body class="mi-page">$inner</body></html>} );
+    return;
+}
+
 # Redireciona para outra página do plugin (URL relativa mantém o cpsess)
 sub redirect {
     my ( $self, $url ) = @_;

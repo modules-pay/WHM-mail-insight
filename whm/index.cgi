@@ -5,6 +5,7 @@
 use strict;
 use warnings;
 use lib ( $ENV{MI_HOME} || '/usr/local/mailinsight' ) . '/lib';
+use lib '/usr/local/cpanel';    # Cpanel::Template (layout do WHM)
 
 use MailInsight::WHM::App ();
 

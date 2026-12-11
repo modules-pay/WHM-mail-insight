@@ -1,0 +1,13 @@
+[%#
+    Mail Insight - layout do WHM (menu lateral, topo e rodapé)
+    Instalado em: /usr/local/cpanel/whostmgr/docroot/templates/mailinsight.tmpl
+    O conteúdo é montado pelo index.cgi e chega em data.html.
+-%]
+[% WRAPPER 'master_templates/master.tmpl'
+    header         = 'Mail Insight'
+    app_key        = 'mailinsight'
+    skipbreadcrumb = 1
+    skipheader     = 1
+-%]
+[% data.html %]
+[% END -%]
