@@ -67,7 +67,7 @@ Conecte por SSH como `root` e rode:
 ```bash
 cd /usr/src
 rm -rf mail-insight mail-insight.tgz
-wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+wget https://github.com/modules-pay/mail-insight/releases/latest/download/mail-insight.tgz
 tar -xzf mail-insight.tgz
 cd mail-insight
 sh install.sh
@@ -184,7 +184,7 @@ for f in $(find lib -name '*.pm'); do perl -Ilib -c "$f"; done
 
 ```bash
 cd /usr/src && rm -rf mail-insight mail-insight.tgz
-wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+wget https://github.com/modules-pay/mail-insight/releases/latest/download/mail-insight.tgz
 tar -xzf mail-insight.tgz && cd mail-insight && sh install.sh
 ```
 
@@ -194,6 +194,6 @@ tar -xzf mail-insight.tgz && cd mail-insight && sh install.sh
 
 ```bash
 cd /usr/src && rm -rf mail-insight mail-insight.tgz
-wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+wget https://github.com/modules-pay/mail-insight/releases/latest/download/mail-insight.tgz
 tar -xzf mail-insight.tgz && cd mail-insight && sh install.sh
 ```
