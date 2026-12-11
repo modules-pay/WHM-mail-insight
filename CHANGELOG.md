@@ -3,6 +3,11 @@
 Todas as mudanças relevantes do Mail Insight ficam registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.0.2] - 2026-12-11
+
+### Corrigido
+- O topo do WHM (Username, Hostname...) ficava com fonte menor na tela do plugin. O template agora usa o tema `bootstrap`, como o CSF e os demais plugins.
+
 ## [1.0.1] - 2026-12-11
 
 ### Corrigido
