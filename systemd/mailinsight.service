@@ -1,0 +1,15 @@
+[Unit]
+Description=Mail Insight - estatísticas de envio de e-mail por conta (cPanel/Exim)
+After=network.target exim.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/cpanel/3rdparty/bin/perl /usr/local/mailinsight/sbin/mailinsightd
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=10
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

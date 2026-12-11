@@ -1,0 +1,13 @@
+[
+    {
+        "id": "mailinsight",
+        "name": "Mail Insight",
+        "type": "link",
+        "group_id": "email",
+        "order": 99,
+        "uri": "mailinsight/index.live.pl",
+        "feature": "mailinsight",
+        "icon": "mailinsight.svg",
+        "target": "_self"
+    }
+]

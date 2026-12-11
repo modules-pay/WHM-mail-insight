@@ -1,0 +1,35 @@
+#!/usr/local/cpanel/3rdparty/bin/perl
+# Mail Insight - AdminBin (roda como root)
+# Instalado em: /usr/local/cpanel/bin/admin/MailInsight/Stats (root:root 0700)
+#
+# Recebe o pedido da UAPI MailInsight::get_stats. O nome da conta vem do
+# próprio cPanel (get_caller_username), então um cliente nunca vê dados de outro.
+
+package bin::admin::MailInsight::Stats;
+
+use strict;
+use warnings;
+
+use lib '/usr/local/mailinsight/lib';
+
+use parent qw( Cpanel::AdminBin::Script::Call );
+
+__PACKAGE__->run() if !caller;
+
+sub _actions {
+    return qw( GET_STATS );
+}
+
+sub GET_STATS {
+    my ( $self, $period, $from, $to ) = @_;
+
+    my $user = $self->get_caller_username();
+    die "invalid user\n" if !defined $user || $user !~ /\A[a-z0-9_.\-]{1,32}\z/i;
+
+    require MailInsight::CPanel::Query;
+    my $data = MailInsight::CPanel::Query::build( $user, $period, $from || undef, $to || undef );
+    die( ( $data->{error} // 'error' ) . "\n" ) if !$data->{ok};
+    return $data;
+}
+
+1;

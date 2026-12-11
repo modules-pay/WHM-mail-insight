@@ -1,0 +1,79 @@
+# Mail Insight - verificação a cada push e publicação automática de releases
+#
+#  - push / pull request: confere a sintaxe dos scripts Bash, do Perl e do JavaScript
+#  - tag vX.Y.Z:          gera mail-insight.tgz e anexa na release do GitHub
+#
+# O link de instalação usa sempre a release mais recente:
+#   https://github.com/<usuario>/mail-insight/releases/latest/download/mail-insight.tgz
+
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependências do Perl
+        run: sudo apt-get update && sudo apt-get install -y libdbd-sqlite3-perl
+
+      - name: Sintaxe Bash
+        run: |
+          for f in install.sh uninstall.sh bin/mailinsight tools/make-release.sh; do bash -n "$f"; done
+
+      - name: Sintaxe Perl
+        run: |
+          mkdir -p /tmp/stub/Cpanel/AdminBin/Script
+          echo 'package Cpanel::AdminBin::Call; sub call {} 1;' > /tmp/stub/Cpanel/AdminBin/Call.pm
+          echo 'package Cpanel::AdminBin::Script::Call; sub run {} 1;' > /tmp/stub/Cpanel/AdminBin/Script/Call.pm
+          echo 'package Cpanel::LiveAPI; sub new { bless {}, shift } 1;' > /tmp/stub/Cpanel/LiveAPI.pm
+          for f in $(find lib -name '*.pm') scripts/*.pl sbin/mailinsightd whm/index.cgi cpanel/index.live.pl cpanel/adminbin/Stats cpanel/uapi/MailInsight.pm; do
+            perl -I/tmp/stub -Ilib -c "$f"
+          done
+
+      - name: Sintaxe JavaScript
+        run: node --check share/assets/app.js
+
+      - name: Traduções completas
+        run: |
+          python3 - <<'PY'
+          import json
+          keys = {l: set(json.load(open(f'share/lang/{l}.json'))) for l in ('pt_BR', 'en', 'es')}
+          base = keys['pt_BR']
+          for l, k in keys.items():
+              missing = base - k
+              assert not missing, f'{l}: faltam {sorted(missing)}'
+          print('ok', len(base), 'chaves')
+          PY
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Confere a versão da tag
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          [ "$TAG" = "$(cat VERSION)" ] || { echo "Tag $GITHUB_REF_NAME diferente do arquivo VERSION ($(cat VERSION))"; exit 1; }
+
+      - name: Gera o pacote
+        run: bash tools/make-release.sh
+
+      - name: Publica a release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/mail-insight.tgz
+            dist/mail-insight.tgz.sha256
+          generate_release_notes: true

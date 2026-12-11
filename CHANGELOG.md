@@ -1,0 +1,17 @@
+# Changelog
+
+Todas as mudanças relevantes do Mail Insight ficam registradas aqui.
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
+
+## [1.0.0] - 2026-12-11
+
+### Adicionado
+- Coleta contínua do `exim_mainlog` por serviço próprio (`mailinsightd`, systemd), com importação do histórico dos logs rotacionados.
+- Envio por conta em 24 horas, 7 dias, 30 dias, 12 meses, total e período personalizado.
+- Classificação por provedor de destino pelo MX (Google, Microsoft, Yahoo, Apple, UOL, Terra e outros), com regras editáveis.
+- Plugin do WHM para root e revendas: painel, contas, provedores, fila do Exim, alertas, reputação e configurações.
+- Ações: suspender/reter envio, limite por hora, limpar fila da conta, bloquear script PHP e trocar senha de caixa.
+- Alertas por e-mail ao admin: limite por hora/dia, pico, taxa de falha, vários IPs na mesma caixa, script novo, suspensão automática e lista negra.
+- Reputação: listas negras dos IPs de saída e SPF/DKIM/DMARC dos domínios.
+- Plugin do cPanel (só consulta) para o cliente, protegido por UAPI + AdminBin e liberado por plano no Feature Manager.
+- Interface em português, inglês e espanhol.

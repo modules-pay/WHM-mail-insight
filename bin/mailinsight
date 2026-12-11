@@ -1,0 +1,107 @@
+#!/bin/bash
+# =============================================================================
+#  Mail Insight - comando de administração
+#
+#    mailinsight status            situação do serviço e da última coleta
+#    mailinsight start|stop|restart
+#    mailinsight collect           coleta agora
+#    mailinsight backfill          importa logs rotacionados ainda não importados
+#    mailinsight daily             roda as tarefas diárias agora
+#    mailinsight query CONTA [período]   JSON que a tela do cPanel recebe
+#    mailinsight logs              últimas linhas do log
+#    mailinsight update            baixa a última versão do GitHub e reinstala
+#    mailinsight uninstall [--purge]
+#    mailinsight version
+# =============================================================================
+
+APP=/usr/local/mailinsight
+PERL=/usr/local/cpanel/3rdparty/bin/perl
+[ -x "$PERL" ] || PERL=perl
+PIDFILE=/var/run/mailinsightd.pid
+LOG=/var/log/mailinsight.log
+REPO="${MI_REPO:-hostligado/mail-insight}"
+
+has_systemd() { command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/mailinsight.service ]; }
+
+running_pid() {
+    [ -f "$PIDFILE" ] || return 1
+    local pid
+    pid="$(cat "$PIDFILE" 2>/dev/null)"
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "$pid"
+}
+
+need_root() { [ "$(id -u)" -eq 0 ] || { echo "Rode como root."; exit 1; }; }
+
+case "${1:-}" in
+    start)
+        need_root
+        if has_systemd; then systemctl start mailinsight; exit $?; fi
+        if pid="$(running_pid)"; then echo "mailinsightd já está rodando (pid $pid)."; exit 0; fi
+        "$PERL" "$APP/sbin/mailinsightd" --daemon && sleep 1
+        pid="$(running_pid)" && echo "mailinsightd iniciado (pid $pid)." || { echo "Falha ao iniciar; veja $LOG"; exit 1; }
+        ;;
+    stop)
+        need_root
+        if has_systemd; then systemctl stop mailinsight; exit $?; fi
+        if pid="$(running_pid)"; then
+            kill "$pid"
+            for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+            echo "mailinsightd parado."
+        else
+            echo "mailinsightd não está rodando."
+        fi
+        ;;
+    restart)
+        "$0" stop
+        "$0" start
+        ;;
+    status)
+        if has_systemd; then
+            systemctl --no-pager status mailinsight | head -n 5
+        elif pid="$(running_pid)"; then
+            echo "mailinsightd rodando (pid $pid)"
+        else
+            echo "mailinsightd parado"
+        fi
+        "$PERL" -I"$APP/lib" -MMailInsight::Settings -e 'use utf8;
+            binmode STDOUT, ":encoding(UTF-8)";
+            my $l = MailInsight::Settings::get_int("last_collect");
+            print "Última coleta: ", ($l ? scalar(localtime $l) : "nunca"), "\n";
+            my $e = MailInsight::Settings::get("last_collect_error");
+            print "Último erro:   $e\n" if $e ne "";
+            print "Versão:        $MailInsight::VERSION\n";'
+        ;;
+    collect)  need_root; exec "$PERL" "$APP/scripts/collect.pl" ;;
+    backfill) need_root; exec "$PERL" "$APP/scripts/backfill.pl" ;;
+    daily)    need_root; exec "$PERL" "$APP/scripts/daily.pl" ;;
+    query)
+        need_root
+        shift
+        exec "$PERL" "$APP/scripts/cpanel-query.pl" "$@"
+        ;;
+    logs)
+        if has_systemd && [ ! -s "$LOG" ]; then journalctl -u mailinsight -n 50 --no-pager; else tail -n 50 "$LOG"; fi
+        ;;
+    update)
+        need_root
+        cd /usr/src || exit 1
+        rm -rf mail-insight mail-insight.tgz
+        URL="https://github.com/$REPO/releases/latest/download/mail-insight.tgz"
+        echo "Baixando $URL"
+        if command -v wget >/dev/null 2>&1; then wget -q "$URL" -O mail-insight.tgz; else curl -fsSL "$URL" -o mail-insight.tgz; fi \
+            || { echo "Falha no download."; exit 1; }
+        tar -xzf mail-insight.tgz && cd mail-insight && exec bash install.sh --skip-backfill
+        ;;
+    uninstall)
+        need_root
+        shift
+        exec bash "$APP/uninstall.sh" "$@"
+        ;;
+    version|-v|--version)
+        cat "$APP/VERSION"
+        ;;
+    *)
+        sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
+        exit 1
+        ;;
+esac

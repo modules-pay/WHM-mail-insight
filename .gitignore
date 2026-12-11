@@ -1,0 +1,7 @@
+dist/
+*.tgz
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+*.swp

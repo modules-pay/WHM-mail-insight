@@ -1,0 +1,77 @@
+#!/usr/local/cpanel/3rdparty/bin/perl
+# Mail Insight - serviço (daemon)
+#
+# Coleta o exim_mainlog a cada "collect_interval" segundos (padrão 60) e roda as
+# tarefas diárias uma vez por dia na hora "daily_hour" (padrão 3h).
+# Gerenciado pelo systemd (mailinsight.service) ou por "mailinsight start|stop|status".
+#
+#   mailinsightd              roda em primeiro plano (systemd)
+#   mailinsightd --daemon     vai para segundo plano e grava o PID em /var/run/mailinsightd.pid
+
+use strict;
+use utf8;
+use warnings;
+use FindBin ();
+use lib "$FindBin::Bin/../lib";
+use POSIX ();
+use MailInsight ();
+use MailInsight::DB ();
+use MailInsight::Settings ();
+use MailInsight::Util ();
+use MailInsight::Jobs ();
+
+my $PIDFILE = $ENV{MI_PIDFILE} || '/var/run/mailinsightd.pid';
+my $running = 1;
+
+if ( grep { $_ eq '--daemon' } @ARGV ) {
+    defined( my $pid = fork ) or die "fork: $!\n";
+    exit 0 if $pid;
+    POSIX::setsid();
+    open( STDIN,  '<', '/dev/null' );
+    open( STDOUT, '>>', $MailInsight::LOG_FILE );
+    open( STDERR, '>>', $MailInsight::LOG_FILE );
+}
+
+if ( open( my $fh, '>', $PIDFILE ) ) { print {$fh} $$; close $fh; }
+$0 = 'mailinsightd';
+
+$SIG{TERM} = $SIG{INT} = sub { $running = 0 };
+$SIG{HUP}  = sub { MailInsight::Settings::clear_cache() };
+
+MailInsight::Util::log_msg("mailinsightd $MailInsight::VERSION iniciado (pid $$)");
+
+my $last_collect = 0;
+while ($running) {
+    my $interval = eval { MailInsight::Settings::get_int( 'collect_interval', 60 ) } || 60;
+    $interval = 30 if $interval < 30;
+
+    if ( time - $last_collect >= $interval ) {
+        $last_collect = time;
+        eval {
+            MailInsight::Settings::clear_cache();
+            my $r = MailInsight::Jobs::collect();
+            MailInsight::Util::log_msg("coleta: $r->{lines} linhas, $r->{deliveries} entregas, $r->{alerts} alerta(s)")
+              if !$r->{skipped} && ( $r->{deliveries} || $r->{alerts} );
+            1;
+        } or MailInsight::Util::log_msg("erro na coleta: $@");
+
+        eval {
+            my $hour  = MailInsight::Settings::get_int( 'daily_hour', 3 );
+            my @t     = localtime;
+            my $today = MailInsight::Util::ymd(time);
+            if ( $t[2] >= $hour && MailInsight::Settings::get('last_daily') ne $today ) {
+                MailInsight::Util::log_msg('tarefas diárias: início');
+                MailInsight::Jobs::daily( sub { MailInsight::Util::log_msg("  $_[0]") } );
+                MailInsight::Util::log_msg('tarefas diárias: fim');
+            }
+            1;
+        } or MailInsight::Util::log_msg("erro nas tarefas diárias: $@");
+
+        MailInsight::DB::disconnect();    # não segura o banco entre as rodadas
+    }
+    sleep 5;
+}
+
+unlink $PIDFILE;
+MailInsight::Util::log_msg('mailinsightd parado');
+exit 0;
