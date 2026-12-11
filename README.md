@@ -6,8 +6,8 @@
 
 Plugin gratuito e de código aberto para **WHM** e **cPanel**.
 
-[![build](https://github.com/hostligado/mail-insight/actions/workflows/release.yml/badge.svg)](https://github.com/hostligado/mail-insight/actions/workflows/release.yml)
-[![release](https://img.shields.io/github/v/release/hostligado/mail-insight)](https://github.com/hostligado/mail-insight/releases/latest)
+[![build](https://github.com/modules-pay/WHM-mail-insight/actions/workflows/release.yml/badge.svg)](https://github.com/modules-pay/WHM-mail-insight/actions/workflows/release.yml)
+[![release](https://img.shields.io/github/v/release/modules-pay/WHM-mail-insight)](https://github.com/modules-pay/WHM-mail-insight/releases/latest)
 [![licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 
 Português · [English](#english) · [Español](#español)
@@ -67,7 +67,7 @@ Conecte por SSH como `root` e rode:
 ```bash
 cd /usr/src
 rm -rf mail-insight mail-insight.tgz
-wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+wget https://github.com/modules-pay/WHM-mail-insight/releases/latest/download/mail-insight.tgz
 tar -xzf mail-insight.tgz
 cd mail-insight
 sh install.sh
@@ -184,7 +184,7 @@ for f in $(find lib -name '*.pm'); do perl -Ilib -c "$f"; done
 
 ```bash
 cd /usr/src && rm -rf mail-insight mail-insight.tgz
-wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+wget https://github.com/modules-pay/WHM-mail-insight/releases/latest/download/mail-insight.tgz
 tar -xzf mail-insight.tgz && cd mail-insight && sh install.sh
 ```
 
@@ -194,6 +194,6 @@ tar -xzf mail-insight.tgz && cd mail-insight && sh install.sh
 
 ```bash
 cd /usr/src && rm -rf mail-insight mail-insight.tgz
-wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+wget https://github.com/modules-pay/WHM-mail-insight/releases/latest/download/mail-insight.tgz
 tar -xzf mail-insight.tgz && cd mail-insight && sh install.sh
 ```

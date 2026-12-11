@@ -5,7 +5,7 @@
 #  Instalação (como root, no padrão do CSF):
 #    cd /usr/src
 #    rm -rf mail-insight mail-insight.tgz
-#    wget https://github.com/hostligado/mail-insight/releases/latest/download/mail-insight.tgz
+#    wget https://github.com/modules-pay/WHM-mail-insight/releases/latest/download/mail-insight.tgz
 #    tar -xzf mail-insight.tgz
 #    cd mail-insight
 #    sh install.sh

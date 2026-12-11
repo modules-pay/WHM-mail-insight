@@ -19,7 +19,7 @@ PERL=/usr/local/cpanel/3rdparty/bin/perl
 [ -x "$PERL" ] || PERL=perl
 PIDFILE=/var/run/mailinsightd.pid
 LOG=/var/log/mailinsight.log
-REPO="${MI_REPO:-hostligado/mail-insight}"
+REPO="${MI_REPO:-modules-pay/WHM-mail-insight}"
 
 has_systemd() { command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/mailinsight.service ]; }
 
