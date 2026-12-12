@@ -78,6 +78,30 @@ sub decode_text {
     return $text;
 }
 
+# Recupera assuntos gravados pela versão 1.0.3 ou anterior, que tirava a barra do
+# código octal do Exim ("Confirma\347\343o" virou "Confirma347343o").
+# Só mexe em códigos de 200 a 377 colados numa letra antes e numa letra (ou fim de
+# palavra) depois, e só aceita o resultado se virar letras acentuadas.
+sub repair_stripped_octal {
+    my ($s) = @_;
+    return $s if !defined $s || $s !~ /[A-Za-z][23][0-7]{2}/;
+    $s =~ s{([A-Za-z])((?:[23][0-7]{2})+)(?![0-9])(?=([A-Za-z]?))}{
+        my ( $prev, $run, $next ) = ( $1, $2, $3 );
+        my $bytes = join '', map { chr oct $_ } $run =~ /(\d{3})/g;
+        my $txt = eval { Encode::decode( 'UTF-8', $bytes, Encode::FB_CROAK() ) };
+        $txt = Encode::decode( 'cp1252', $bytes ) if !defined $txt;
+        my $ok = $prev =~ /[a-z]/
+          ? $txt =~ /\A[\x{E0}-\x{E3}\x{E7}\x{E9}\x{EA}\x{ED}\x{F1}\x{F3}-\x{F5}\x{FA}\x{FC}]+\z/      # áàâã ç éê í ñ óôõ ú ü
+          : $txt =~ /\A[\x{C0}-\x{C3}\x{C7}\x{C9}\x{CA}\x{CD}\x{D1}\x{D3}-\x{D5}\x{DA}\x{DC}\x{E0}-\x{E3}\x{E7}\x{E9}\x{EA}\x{ED}\x{F1}\x{F3}-\x{F5}\x{FA}\x{FC}]+\z/;    # depois de maiúscula: ambas
+        # "À"/"à" nunca aparece no meio de palavra; e códigos como "SKU301" (maiúsculas + 1 código
+        # no fim da palavra) ficam como estão
+        $ok = 0 if $txt =~ /[\x{C0}\x{E0}]/;
+        $ok = 0 if $prev =~ /[A-Z]/ && length($run) == 3 && $next eq '';
+        $prev . ( $ok ? $txt : $run );
+    }ge;
+    return $s;
+}
+
 # Junta respostas de várias linhas do servidor remoto numa só:
 # "550-5.7.27 Texto\n550-5.7.27 continua" -> "550-5.7.27 Texto continua"
 sub clean_error {

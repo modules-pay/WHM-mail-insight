@@ -17,7 +17,7 @@ use parent qw( Cpanel::AdminBin::Script::Call );
 __PACKAGE__->run() if !caller;
 
 sub _actions {
-    return qw( GET_STATS );
+    return qw( GET_STATS UNBLOCK_RECIPIENT );
 }
 
 sub GET_STATS {
@@ -30,6 +30,18 @@ sub GET_STATS {
     my $data = MailInsight::CPanel::Query::build( $user, $period, $from || undef, $to || undef );
     die( ( $data->{error} // 'error' ) . "\n" ) if !$data->{ok};
     return $data;
+}
+
+sub UNBLOCK_RECIPIENT {
+    my ( $self, $rcpt ) = @_;
+
+    my $user = $self->get_caller_username();
+    die "invalid user\n" if !defined $user || $user !~ /\A[a-z0-9_.\-]{1,32}\z/i;
+    die "invalid address\n" if !defined $rcpt || $rcpt !~ /\A[^\s\@:"<>]{1,128}\@[a-z0-9.\-]{3,255}\z/i;
+
+    require MailInsight::CPanel::Query;
+    my $r = MailInsight::CPanel::Query::unblock( $user, $rcpt );
+    return { ok => $r->{ok} ? 1 : 0, error => $r->{error} };
 }
 
 1;

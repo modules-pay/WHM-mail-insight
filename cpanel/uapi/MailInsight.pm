@@ -11,12 +11,13 @@ package Cpanel::API::MailInsight;
 use strict;
 use warnings;
 
-our $VERSION = '1.0.0';
+our $VERSION = '1.1.0';
 
 use Cpanel::AdminBin::Call ();
 
 our %API = (
-    get_stats => { needs_feature => 'mailinsight' },
+    get_stats         => { needs_feature => 'mailinsight' },
+    unblock_recipient => { needs_feature => 'mailinsight' },
 );
 
 sub get_stats {
@@ -38,6 +39,24 @@ sub get_stats {
         return 0;
     }
 
+    $result->data($data);
+    return 1;
+}
+
+sub unblock_recipient {
+    my ( $args, $result ) = @_;
+    my $rcpt = lc( $args->get('recipient') // '' );
+    if ( $rcpt !~ /\A[^\s\@:"<>]{1,128}\@[a-z0-9.\-]{3,255}\z/ ) {
+        $result->error('Mail Insight: invalid address');
+        return 0;
+    }
+    my $data = eval { Cpanel::AdminBin::Call::call( 'MailInsight', 'Stats', 'UNBLOCK_RECIPIENT', $rcpt ) };
+    if ( my $err = $@ ) {
+        $err = "$err";
+        $err =~ s/\s+\z//;
+        $result->error( 'Mail Insight: [_1]', $err );
+        return 0;
+    }
     $result->data($data);
     return 1;
 }

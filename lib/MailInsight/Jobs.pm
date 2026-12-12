@@ -39,8 +39,19 @@ sub collect {
         die "$err\n";
     }
     MailInsight::Settings::set( 'last_collect', time );
+    my $blocked = eval { require MailInsight::Blocklist; MailInsight::Blocklist::update( accounts => $c->accounts ) } || [];
+    MailInsight::Util::log_msg("erro no bloqueio de destinatários: $@") if $@;
     my $alerts = MailInsight::Settings::get_bool('alerts_enabled') ? MailInsight::Alerts::detect() : [];
-    return { %{ $c->stats }, alerts => scalar @$alerts, seconds => time - $start };
+    return { %{ $c->stats }, alerts => scalar @$alerts, blocked => scalar @$blocked, seconds => time - $start };
+}
+
+sub queue_clean {
+    return {} if !MailInsight::Settings::get_bool('queue_clean_enabled');
+    my $lock = MailInsight::Util::lock('queue') or return {};
+    require MailInsight::Queue;
+    my $r = MailInsight::Queue::autoclean();
+    MailInsight::Settings::set( 'queue_last_clean', time );
+    return $r;
 }
 
 sub backfill {

@@ -192,6 +192,8 @@ sub _delivery {
     my $status   = $e->{status};
     # Descartado pelo próprio cPanel (limite de envios ou de falhas por hora): não chegou a sair
     $status = 'discarded' if $status eq 'failed' && is_local_limit( $e->{error} );
+    # Recusado pelo bloqueio de destinatários do Mail Insight (router mailinsight_blocked)
+    $status = 'refused' if $status eq 'failed' && ( $e->{error} // '' ) =~ /\AMail Insight:/;
     my $provider = $self->{providers}->classify( $e->{local}, $e->{host}, $e->{domain} );
 
     # Deduplicação por (mensagem, destinatário)
@@ -217,7 +219,7 @@ sub _delivery {
     }
 
     $self->{deliveries}++;
-    $self->{agg}->add( $e->{ts}, $msg->{cpuser}, $status eq 'discarded' ? 'failed' : $status,
+    $self->{agg}->add( $e->{ts}, $msg->{cpuser}, ( $status eq 'discarded' || $status eq 'refused' ) ? 'failed' : $status,
         { provider => $provider, mailbox => $msg->{mailbox}, source => $msg->{source}, script => $msg->{script} } );
     return;
 }

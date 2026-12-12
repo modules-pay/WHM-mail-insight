@@ -8,6 +8,10 @@
 #    mailinsight backfill          importa logs rotacionados ainda não importados
 #    mailinsight daily             roda as tarefas diárias agora
 #    mailinsight query CONTA [período]   JSON que a tela do cPanel recebe
+#    mailinsight blocked           lista os destinatários bloqueados
+#    mailinsight block ENDERECO [CONTA] / unblock ENDERECO
+#    mailinsight exim status|enable|disable   bloqueio no Exim
+#    mailinsight queue-clean       limpa a fila agora (regras das configurações)
 #    mailinsight logs              últimas linhas do log
 #    mailinsight update            baixa a última versão do GitHub e reinstala
 #    mailinsight uninstall [--purge]
@@ -74,6 +78,8 @@ case "${1:-}" in
     collect)  need_root; exec "$PERL" "$APP/scripts/collect.pl" ;;
     backfill) need_root; exec "$PERL" "$APP/scripts/backfill.pl" ;;
     daily)    need_root; exec "$PERL" "$APP/scripts/daily.pl" ;;
+    blocked|block|unblock|exim|queue-clean)
+        need_root; exec "$PERL" "$APP/scripts/blocklist.pl" "$@" ;;
     query)
         need_root
         shift
@@ -101,7 +107,7 @@ case "${1:-}" in
         cat "$APP/VERSION"
         ;;
     *)
-        sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'
         exit 1
         ;;
 esac

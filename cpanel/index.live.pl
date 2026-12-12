@@ -30,9 +30,20 @@ for my $k (qw(from to)) {
     $args{$k} = $v if $v =~ /\A\d{4}-\d\d-\d\d\z/;
 }
 
+# Desbloqueio de destinatário (POST do próprio cliente; o AdminBin confere se o endereço é desta conta).
+# A URL do cPanel carrega o token de sessão (cpsess), que protege contra CSRF.
+my $flash;
+if ( $req->is_post && $req->p('do') eq 'unblock' ) {
+    my $r  = $cpanel->uapi( 'MailInsight', 'unblock_recipient', { recipient => $req->p('recipient') } );
+    my $cr = ( $r && $r->{cpanelresult} && $r->{cpanelresult}{result} ) || {};
+    my $d  = ref $cr->{data} eq 'HASH' ? $cr->{data} : {};
+    $flash = { ok => $cr->{status} && $d->{ok} ? 1 : 0, error => $d->{error} // ( ref $cr->{errors} eq 'ARRAY' ? join( ' ', @{ $cr->{errors} } ) : undef ) };
+}
+
 my $res    = $cpanel->uapi( 'MailInsight', 'get_stats', \%args );
 my $result = ( $res && $res->{cpanelresult} && $res->{cpanelresult}{result} ) || {};
 my $data   = ( $result->{status} && ref $result->{data} eq 'HASH' ) ? $result->{data} : undef;
+$data->{flash} = $flash if $data && $flash;
 
 # Idioma: ?lang= (salvo em cookie) > cookie > padrão do servidor
 my $lang = $req->q('lang');

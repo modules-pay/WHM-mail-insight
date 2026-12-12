@@ -21,6 +21,8 @@ use MailInsight::Actions ();
 use MailInsight::Queue ();
 use MailInsight::Alerts ();
 use MailInsight::Reputation ();
+use MailInsight::Blocklist ();
+use MailInsight::Exim ();
 use MailInsight::Collector::Accounts ();
 use MailInsight::Collector::Providers ();
 use MailInsight::UI::Lang ();
@@ -62,6 +64,7 @@ sub run {
             script     => 'page_script',
             providers  => 'page_providers',
             queue      => 'page_queue',
+            blocked    => 'page_blocked',
             alerts     => 'page_alerts',
             reputation => 'page_reputation',
             settings   => 'page_settings',
@@ -100,7 +103,7 @@ sub layout {
     my $acl = $self->{acl};
 
     my @items = ( [ dashboard => 'nav_dashboard' ], [ accounts => 'nav_accounts' ], [ providers => 'nav_providers' ],
-        [ queue => 'nav_queue' ], [ alerts => 'nav_alerts' ] );
+        [ queue => 'nav_queue' ], [ blocked => 'nav_blocked' ], [ alerts => 'nav_alerts' ] );
     push @items, [ reputation => 'nav_reputation' ], [ settings => 'nav_settings' ] if $acl && $acl->root;
     my $current = ( $self->{page} eq 'account' || $self->{page} eq 'script' ) ? 'accounts' : $self->{page};
 
@@ -326,13 +329,14 @@ sub page_dashboard {
 sub typo_panel {
     my ( $self, $rows, $show_user ) = @_;
     return '' if !@$rows;
+    my $blocked = MailInsight::Blocklist::blocked_set();
     my $h = '<div class="panel"><h2>⚠ ' . e( t('typo_title') ) . '</h2><p class="muted"><small>' . e( t('typo_help') ) . '</small></p>'
       . '<div class="scroll"><table class="t"><thead><tr>' . ( $show_user ? '<th data-sort>' . e( t('col_account') ) . '</th>' : '' )
       . '<th data-sort>' . e( t('col_to') ) . '</th><th>' . e( t('col_suggestion') ) . '</th>'
       . '<th class="n" data-sort>' . e( t('col_attempts') ) . '</th><th data-sort>' . e( t('col_last') ) . '</th></tr></thead><tbody>';
     for my $r ( @$rows[ 0 .. ( @$rows > 50 ? 49 : $#$rows ) ] ) {
         $h .= '<tr>' . ( $show_user ? '<td>' . $self->account_link( $r->{cpuser} ) . '</td>' : '' )
-          . '<td class="mono">' . e( $r->{recipient} ) . '</td><td class="mono"><strong>' . e( $r->{fixed} ) . '</strong></td>'
+          . '<td class="mono">' . e( $r->{recipient} ) . ( $blocked->{ $r->{recipient} } ? ' <span class="tag tag-bad">⛔ ' . e( t('blocked_tag') ) . '</span>' : '' ) . '</td><td class="mono"><strong>' . e( $r->{fixed} ) . '</strong></td>'
           . qq{<td class="n" data-v="$r->{attempts}">} . num( $r->{attempts} ) . '</td>'
           . qq{<td data-v="$r->{last_ts}">} . e( MailInsight::UI::Html::datetime( $r->{last_ts} ) ) . '</td></tr>';
     }
@@ -477,13 +481,18 @@ sub page_account {
       . $self->dns_table( MailInsight::Reputation::dns_results( [$user] ), 0 ) . '</div></div><br>';
 
     $h .= $self->typo_panel( $st->typo_recipients( $user, 30 ), 0 );
+    my $blk = MailInsight::Blocklist::list( cpuser => $user );
+    if (@$blk) {
+        $h .= '<div class="panel"><h2>⛔ ' . e( t('blocked_title') ) . ' <small class="muted">(' . num( scalar @$blk ) . ')</small></h2>'
+          . $self->blocked_table( $blk, 0 ) . '</div>';
+    }
     if ( my $disc = $st->discarded_count( $user, 86400 ) ) {
         $h .= '<div class="flash bad">⛔ ' . e( t( 'discarded_24h', n => num($disc) ) ) . '</div>';
     }
 
     my $sf    = $req->q('status');
     my $links = '<span class="seg">';
-    for my $it ( [ '' => t('all') ], [ delivered => t('status_delivered') ], [ failed => t('status_failed') ], [ deferred => t('status_deferred') ], [ discarded => t('status_discarded') ] ) {
+    for my $it ( [ '' => t('all') ], [ delivered => t('status_delivered') ], [ failed => t('status_failed') ], [ deferred => t('status_deferred') ], [ discarded => t('status_discarded') ], [ refused => t('status_refused') ] ) {
         $links .= '<a href="' . e( url( BASE, page => 'account', user => $user, period => $period, status => $it->[0], @range ) . '#msgs' ) . '"'
           . ( $sf eq $it->[0] ? ' class="on"' : '' ) . '>' . e( $it->[1] ) . '</a>';
     }
@@ -595,7 +604,16 @@ sub page_queue {
 
     if ( $user eq '' ) {
         my $groups = MailInsight::Queue::group_by_user($all);
-        my $h      = '<div class="panel"><h2>' . e( t( 'queue_title', n => num( scalar @$all ) ) ) . '</h2>';
+        my $h      = '';
+        if ( $acl->root ) {
+            my $on   = MailInsight::Settings::get_bool('queue_clean_enabled');
+            my $last = MailInsight::Settings::get_int('queue_last_clean');
+            $h .= '<div class="flash ' . ( $on ? 'ok' : 'info' ) . '">' . e( $on
+                  ? t( 'queue_clean_on', hours => MailInsight::Settings::get_int( 'queue_max_age_hours', 48 ), last => $last ? MailInsight::UI::Html::ago($last) : t('never') )
+                  : t('queue_clean_off') )
+              . ' ' . $self->action_form( 'queue_clean', {}, t('btn_queue_clean'), 'btn sm', t('confirm_queue_clean') ) . '</div>';
+        }
+        $h .= '<div class="panel"><h2>' . e( t( 'queue_title', n => num( scalar @$all ) ) ) . '</h2>';
         return $h . MailInsight::UI::Html::empty( t('queue_empty') ) . '</div>' if !@$groups;
         $h .= '<div class="scroll"><table class="t"><thead><tr><th data-sort>' . e( t('col_account') ) . '</th><th class="n" data-sort>' . e( t('col_messages') ) . '</th>'
           . '<th class="n" data-sort>' . e( t('col_recipients') ) . '</th><th class="n" data-sort>' . e( t('col_frozen') ) . '</th><th>' . e( t('col_oldest') ) . '</th>'
@@ -632,6 +650,58 @@ sub page_queue {
     $h .= '</tbody></table></div><p><button class="btn danger">' . e( t('btn_delete_selected') ) . '</button></p></form>';
     $h .= '<p class="muted">' . e( t( 'queue_showing', n => 500, total => scalar @msgs ) ) . '</p>' if @msgs > 500;
     return $h . '</div>';
+}
+
+sub blocked_table {
+    my ( $self, $rows, $show_user ) = @_;
+    return MailInsight::UI::Html::empty( t('blocked_none') ) if !@$rows;
+    my $h = '<div class="scroll"><table class="t"><thead><tr>' . ( $show_user ? '<th data-sort>' . e( t('col_account') ) . '</th>' : '' )
+      . '<th data-sort>' . e( t('col_to') ) . '</th><th>' . e( t('col_reason') ) . '</th><th class="n" data-sort>' . e( t('col_failures') ) . '</th>'
+      . '<th data-sort>' . e( t('col_blocked_at') ) . '</th><th data-sort>' . e( t('col_expires') ) . '</th><th></th></tr></thead><tbody>';
+    for my $r (@$rows) {
+        my ( $kind, $detail ) = split /:\s*/, ( $r->{reason} // '' ), 2;
+        my $label = $kind eq 'typo' ? t('block_reason_typo') : $kind eq 'manual' ? t('block_reason_manual') : t('block_reason_hard');
+        $h .= '<tr>' . ( $show_user ? '<td>' . ( $r->{cpuser} ? $self->account_link( $r->{cpuser} ) : '—' ) . '</td>' : '' )
+          . '<td class="mono">' . e( $r->{recipient} ) . ( $kind eq 'typo' ? MailInsight::UI::Html::typo_hint( $r->{recipient}, 'failed' ) : '' ) . '</td>'
+          . '<td>' . e($label) . ( $detail ? '<br><small class="muted">' . e( substr( $detail, 0, 120 ) ) . '</small>' : '' ) . '</td>'
+          . qq{<td class="n" data-v="$r->{failures}">} . num( $r->{failures} ) . '</td>'
+          . qq{<td data-v="$r->{blocked_at}">} . e( MailInsight::UI::Html::datetime( $r->{blocked_at} ) ) . '</td>'
+          . '<td>' . e( $r->{expires_at} ? MailInsight::UI::Html::datetime( $r->{expires_at} ) : t('block_no_expiry') ) . '</td><td>'
+          . $self->action_form( 'unblock', { recipient => $r->{recipient}, back => $show_user ? 'blocked' : 'account', user => $r->{cpuser} // '' },
+            t('btn_unblock_rcpt'), 'btn sm', t( 'confirm_unblock', rcpt => $r->{recipient} ) ) . '</td></tr>';
+    }
+    return $h . '</tbody></table></div>';
+}
+
+sub exim_banner {
+    my ($self) = @_;
+    return '' if !MailInsight::Settings::get_bool('block_enabled');
+    my $st = MailInsight::Exim::status();
+    return '<div class="flash ok">✓ ' . e( t('exim_active') ) . '</div>' if $st->{active};
+    my $h = '<div class="flash bad">✕ ' . e( t('exim_inactive') );
+    $h .= ' ' . $self->action_form( 'exim_enable', {}, t('btn_exim_enable'), 'btn sm primary', t('confirm_exim_enable') ) if $self->{acl}->root;
+    return $h . '</div>';
+}
+
+sub page_blocked {
+    my ($self) = @_;
+    my $acl  = $self->{acl};
+    my $rows = MailInsight::Blocklist::list( scope => $acl->scope );
+    my $h = $self->exim_banner
+      . '<div class="panel"><h2>' . e( t('blocked_title') ) . ' <small class="muted">(' . num( scalar @$rows ) . ')</small></h2>'
+      . '<p class="muted"><small>' . e( t( 'blocked_help', n => MailInsight::Settings::get_int( 'block_threshold', 3 ),
+            days => MailInsight::Settings::get_int( 'block_window_days', 7 ) ) ) . '</small></p>'
+      . $self->blocked_table( $rows, 1 ) . '</div>';
+    if ( $acl->root ) {
+        $h .= '<div class="panel"><h2>' . e( t('block_manual_title') ) . '</h2>'
+          . '<form method="post" action="' . BASE . '?page=action" class="row-actions">' . $self->csrf_field
+          . '<input type="hidden" name="do" value="block_add">'
+          . '<input type="email" name="recipient" placeholder="endereco@dominio.com" required style="min-width:260px">'
+          . '<input type="text" name="user" placeholder="' . e( t('col_account') ) . ' (' . e( t('optional') ) . ')" style="width:160px">'
+          . '<button class="btn sm danger">' . e( t('btn_block_rcpt') ) . '</button></form>'
+          . '<p class="muted"><small>' . e( t('block_manual_help') ) . '</small></p></div>';
+    }
+    return $h;
 }
 
 sub alerts_list {
@@ -762,6 +832,13 @@ sub page_settings {
       . $field->( 'alert_email', 'email', 'placeholder="' . e( MailInsight::Alerts::recipient() ) . '"' )
       . join( '', map { $field->($_) } qw(alert_hourly_limit alert_daily_limit alert_spike_factor alert_spike_min alert_fail_rate alert_fail_min alert_multi_ip alert_new_script_min alert_cooldown) )
       . '</div></div>';
+    $h .= '<div class="panel"><h2>' . e( t('settings_block') ) . '</h2><div class="settings-grid">'
+      . $field->( 'block_enabled', 'bool' ) . $field->( 'block_typo_immediate', 'bool' ) . $field->( 'alert_recipient_blocked', 'bool' )
+      . $field->( 'block_threshold', 'number', 'min="1" max="100"' ) . $field->( 'block_window_days', 'number', 'min="1" max="90"' )
+      . $field->( 'block_days', 'number', 'min="0" max="3650"' ) . '</div>' . $self->exim_banner . '</div>';
+    $h .= '<div class="panel"><h2>' . e( t('settings_queue') ) . '</h2><div class="settings-grid">'
+      . $field->( 'queue_clean_enabled', 'bool' ) . $field->( 'queue_clean_blocked', 'bool' ) . $field->( 'queue_clean_frozen_bounces', 'bool' )
+      . $field->( 'queue_max_age_hours', 'number', 'min="0" max="720"' ) . '</div></div>';
     $h .= '<div class="panel"><h2>' . e( t('settings_auto_suspend') ) . '</h2><div class="settings-grid">'
       . $field->( 'auto_suspend', 'bool' ) . $field->('auto_suspend_hourly') . $field->( 'auto_suspend_whitelist', 'text' ) . '</div></div>';
     $h .= '<div class="panel"><h2>' . e( t('settings_cpanel') ) . '</h2><div class="settings-grid">'
@@ -809,7 +886,7 @@ sub handle_action {
     my $user  = $req->p('user');
     my $actor = $acl->user;
     return $deny->('accounts') if ( grep { $_ eq $do } qw(outgoing limit script_block script_unblock password) ) && !$acl->can($user);
-    return $deny->() if ( grep { $_ eq $do } qw(rbl_run settings_save rule_add rule_delete rule_toggle) ) && !$acl->root;
+    return $deny->() if ( grep { $_ eq $do } qw(rbl_run settings_save rule_add rule_delete rule_toggle block_add queue_clean exim_enable) ) && !$acl->root;
 
     my $result = sub {
         my ( $r, $okkey, @params ) = @_;
@@ -851,6 +928,28 @@ sub handle_action {
           . '<p><span class="pw mono">' . e( $r->{password} ) . '</span></p><p><a class="btn primary" href="' . e( url( BASE, page => 'account', user => $user ) ) . '">'
           . e( t('btn_back') ) . '</a></p></div>';
         return $self->send_page( $self->layout( t('app_name'), $html ) );
+    }
+    if ( $do eq 'unblock' ) {
+        my $rcpt = $req->p('recipient');
+        my $r    = MailInsight::Blocklist::unblock( $rcpt, $actor, $acl->scope );
+        my @back = $req->p('back') eq 'account' && $user ne '' ? ( page => 'account', user => $user ) : ( page => 'blocked' );
+        return $result->( $r, 'done_unblock', @back );
+    }
+    if ( $do eq 'block_add' ) {
+        my $u = $user ne '' && $acl->can($user) ? $user : undef;
+        return $result->( MailInsight::Blocklist::block( $req->p('recipient'), $u, $actor, $actor ), 'done_block', page => 'blocked' );
+    }
+    if ( $do eq 'queue_clean' ) {
+        require MailInsight::Queue;
+        my $c = MailInsight::Queue::autoclean();
+        my $n = 0;
+        $n += $_ for values %$c;
+        MailInsight::Settings::set( 'queue_last_clean', time );
+        return $go->( page => 'queue', ok => 'done_queue_clean', n => $n );
+    }
+    if ( $do eq 'exim_enable' ) {
+        my $r = MailInsight::Exim::enable();
+        return $result->( $r, 'done_exim_enable', page => 'blocked' );
     }
     if ( $do eq 'alert_resolve' ) {
         my $id    = $req->p('id');
@@ -914,6 +1013,7 @@ sub save_settings {
         alert_spike_min => [ 1, 1e6 ], alert_fail_rate => [ 0, 100 ], alert_fail_min => [ 1, 1e6 ],
         alert_multi_ip => [ 0, 1000 ], alert_new_script_min => [ 0, 1e6 ], alert_cooldown => [ 5, 10080 ],
         auto_suspend_hourly => [ 0, 1e7 ], dns_auth_per_run => [ 1, 5000 ],
+        block_threshold => [ 1, 100 ], block_window_days => [ 1, 90 ], block_days => [ 0, 3650 ], queue_max_age_hours => [ 0, 720 ],
     );
     for my $k ( keys %ints ) {
         next if !defined $in->{$k} || $in->{$k} !~ /\A\d+\z/;
@@ -923,7 +1023,8 @@ sub save_settings {
         $v = $max if $v > $max;
         MailInsight::Settings::set( $k, int $v );
     }
-    for my $k (qw(count_forwards alerts_enabled alert_limit_blocked alert_typo_domain auto_suspend cpanel_enabled cpanel_show_scripts cpanel_show_messages cpanel_mask_rcpt rbl_enabled dns_auth_enabled)) {
+    for my $k (qw(block_enabled block_typo_immediate alert_recipient_blocked queue_clean_enabled queue_clean_blocked queue_clean_frozen_bounces
+        count_forwards alerts_enabled alert_limit_blocked alert_typo_domain auto_suspend cpanel_enabled cpanel_show_scripts cpanel_show_messages cpanel_mask_rcpt rbl_enabled dns_auth_enabled)) {
         MailInsight::Settings::set( $k, $in->{$k} eq '1' ? 1 : 0 ) if defined $in->{$k};
     }
     MailInsight::Settings::set( 'language', $in->{language} ) if defined $in->{language} && $MailInsight::UI::Lang::LANGS{ $in->{language} };

@@ -221,8 +221,8 @@ sub last_deliveries {
                       m.mailbox, m.sender, m.source, m.script, m.subject, m.client_ip
                FROM deliveries d LEFT JOIN messages m ON m.msgid = d.msgid WHERE $sw";
     my @p = @sp;
-    if ( defined $status && $status eq 'failed' ) { $sql .= q{ AND d.status IN ('failed', 'discarded')}; }
-    elsif ( defined $status && grep { $_ eq $status } qw(delivered deferred discarded) ) { $sql .= ' AND d.status = ?'; push @p, $status; }
+    if ( defined $status && $status eq 'failed' ) { $sql .= q{ AND d.status IN ('failed', 'discarded', 'refused')}; }
+    elsif ( defined $status && grep { $_ eq $status } qw(delivered deferred discarded refused) ) { $sql .= ' AND d.status = ?'; push @p, $status; }
     if ( defined $provider && $provider ne '' ) { $sql .= ' AND d.provider = ?'; push @p, $provider; }
     $limit = int( $limit || 100 );
     $limit = 1000 if $limit > 1000;
@@ -235,7 +235,7 @@ sub top_domains {
     my ( $sw, @sp ) = $self->_scope_sql($cpuser);
     $limit = int( $limit || 20 );
     my $res = $self->{dbh}->selectall_arrayref(
-        "SELECT rcpt_domain, SUM(status = 'delivered'), SUM(status = 'deferred'), SUM(status IN ('failed', 'discarded'))
+        "SELECT rcpt_domain, SUM(status = 'delivered'), SUM(status = 'deferred'), SUM(status IN ('failed', 'discarded', 'refused'))
          FROM deliveries WHERE ts >= ? AND rcpt_domain IS NOT NULL AND $sw
          GROUP BY rcpt_domain ORDER BY COUNT(*) DESC LIMIT $limit",
         undef, time - ( $days || 30 ) * 86400, @sp );
@@ -256,7 +256,7 @@ sub typo_recipients {
     my ( $sw, @sp ) = $self->_scope_sql( $cpuser, 'cpuser' );
     my $rows = $self->{dbh}->selectall_arrayref(
         "SELECT recipient, rcpt_domain, cpuser, COUNT(*), MAX(ts) FROM deliveries
-         WHERE status = 'failed' AND ts >= ? AND rcpt_domain IS NOT NULL AND $sw
+         WHERE status IN ('failed', 'refused') AND ts >= ? AND rcpt_domain IS NOT NULL AND $sw
          GROUP BY recipient, rcpt_domain, cpuser ORDER BY MAX(ts) DESC",
         undef, time - ( $days || 30 ) * 86400, @sp );
     my @out;

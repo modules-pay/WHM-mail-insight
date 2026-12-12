@@ -95,6 +95,9 @@ sub render {
           . $self->_table( $d->{scripts}, t('col_script_dir'), sub { '<span class="mono">' . e( $_[0] ) . '</span>' } ) . '</div>';
     }
 
+    if ( my $f = $d->{flash} ) {
+        $h .= $f->{ok} ? '<div class="flash ok">✓ ' . e( t('done_unblock') ) . '</div>' : '<div class="flash bad">✕ ' . e( $f->{error} // t('error') ) . '</div>';
+    }
     if ( $d->{discarded_24h} ) {
         $h .= '<div class="flash bad">⛔ ' . e( t( 'cpanel_discarded_24h', n => num( $d->{discarded_24h} ) ) ) . '</div>';
     }
@@ -105,6 +108,25 @@ sub render {
         for my $r ( @{ $d->{typos} } ) {
             $h .= '<tr><td class="mono">' . e( $r->{recipient} ) . '</td><td class="mono"><strong>' . e( $r->{fixed} ) . '</strong></td>'
               . '<td class="n">' . num( $r->{attempts} ) . '</td><td>' . e( MailInsight::UI::Html::datetime( $r->{last_ts} ) ) . '</td></tr>';
+        }
+        $h .= '</tbody></table></div></div>';
+    }
+
+    if ( ref $d->{blocked} eq 'ARRAY' && @{ $d->{blocked} } ) {
+        $h .= '<div class="panel"><h2>⛔ ' . e( t('blocked_title') ) . ' <small class="muted">(' . num( scalar @{ $d->{blocked} } ) . ')</small></h2>'
+          . '<p class="muted"><small>' . e( t('cpanel_blocked_help') ) . '</small></p>'
+          . '<div class="scroll"><table class="t"><thead><tr><th>' . e( t('col_to') ) . '</th><th>' . e( t('col_reason') ) . '</th>'
+          . '<th>' . e( t('col_blocked_at') ) . '</th><th>' . e( t('col_expires') ) . '</th>' . ( $d->{can_unblock} ? '<th></th>' : '' ) . '</tr></thead><tbody>';
+        for my $r ( @{ $d->{blocked} } ) {
+            my $label = $r->{reason} eq 'typo' ? t('block_reason_typo') : $r->{reason} eq 'manual' ? t('block_reason_manual') : t('block_reason_hard');
+            $h .= '<tr><td class="mono">' . e( $r->{recipient} ) . '</td><td>' . e($label) . '</td><td>' . e( MailInsight::UI::Html::datetime( $r->{blocked_at} ) ) . '</td>'
+              . '<td>' . e( $r->{expires_at} ? MailInsight::UI::Html::datetime( $r->{expires_at} ) : t('block_no_expiry') ) . '</td>';
+            if ( $d->{can_unblock} ) {
+                $h .= '<td><form method="post" action="index.live.pl" data-confirm="' . e( t( 'cpanel_confirm_unblock', rcpt => $r->{recipient} ) ) . '">'
+                  . '<input type="hidden" name="do" value="unblock"><input type="hidden" name="recipient" value="' . e( $r->{recipient} ) . '">'
+                  . '<button class="btn sm">' . e( t('btn_unblock_rcpt') ) . '</button></form></td>';
+            }
+            $h .= '</tr>';
         }
         $h .= '</tbody></table></div></div>';
     }

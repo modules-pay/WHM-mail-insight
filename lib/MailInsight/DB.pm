@@ -12,7 +12,7 @@ use warnings;
 use DBI ();
 use MailInsight ();
 
-use constant SCHEMA_VERSION => 2;
+use constant SCHEMA_VERSION => 4;
 
 my $DBH;
 
@@ -75,7 +75,7 @@ sub _migrate {
     $current ||= 0;
     return if $current >= SCHEMA_VERSION;
 
-    my %migrations = ( 1 => \&_migration1, 2 => \&_migration2 );
+    my %migrations = ( 1 => \&_migration1, 2 => \&_migration2, 3 => \&_migration3, 4 => \&_migration4 );
     for my $v ( sort { $a <=> $b } keys %migrations ) {
         next if $v <= $current;
         $dbh->begin_work;
@@ -191,6 +191,43 @@ sub _migration2 {
     return;
 }
 
+# 1.0.5: recupera acentos dos assuntos antigos e mostra o endereço completo no cPanel
+sub _migration3 {
+    my ($dbh) = @_;
+    require MailInsight::Collector::Parser;
+    my $rows = $dbh->selectall_arrayref(q{SELECT msgid, subject FROM messages WHERE subject GLOB '*[A-Za-z][23][0-7][0-7]*'});
+    my $upd  = $dbh->prepare('UPDATE messages SET subject = ? WHERE msgid = ?');
+    for my $r (@$rows) {
+        my $fixed = MailInsight::Collector::Parser::repair_stripped_octal( $r->[1] );
+        $upd->execute( $fixed, $r->[0] ) if $fixed ne $r->[1];
+    }
+    # o cliente precisa ver o endereço exato para corrigir o cadastro
+    $dbh->do(q{UPDATE settings SET value = '0' WHERE key = 'cpanel_mask_rcpt'});
+    _seed_settings($dbh);
+    return;
+}
+
+# 1.1.0: bloqueio de destinatários
+sub _migration4 {
+    my ($dbh) = @_;
+    $dbh->do(q{CREATE TABLE IF NOT EXISTS blocked_recipients (
+        recipient    TEXT PRIMARY KEY,
+        cpuser       TEXT,
+        status       TEXT NOT NULL DEFAULT 'blocked',   -- blocked | unblocked
+        source       TEXT NOT NULL DEFAULT 'auto',      -- auto | manual
+        reason       TEXT,
+        failures     INTEGER NOT NULL DEFAULT 0,
+        blocked_at   INTEGER NOT NULL,
+        expires_at   INTEGER,                           -- NULL = não expira
+        unblocked_at INTEGER,
+        unblocked_by TEXT
+    )});
+    $dbh->do('CREATE INDEX IF NOT EXISTS idx_blocked_user ON blocked_recipients (cpuser, status)');
+    $dbh->do('CREATE INDEX IF NOT EXISTS idx_deliveries_rcpt_ts ON deliveries (recipient, ts)');
+    _seed_settings($dbh);
+    return;
+}
+
 sub default_settings {
     return (
         language             => 'pt_BR',
@@ -203,7 +240,7 @@ sub default_settings {
         cpanel_enabled       => 1,
         cpanel_show_scripts  => 1,
         cpanel_show_messages => 1,
-        cpanel_mask_rcpt     => 1,
+        cpanel_mask_rcpt     => 0,
         count_forwards       => 1,
 
         alerts_enabled         => 1,
@@ -221,6 +258,20 @@ sub default_settings {
         auto_suspend           => 0,
         auto_suspend_hourly    => 1000,
         auto_suspend_whitelist => '',
+
+        # Bloqueio de destinatários (1.1.0)
+        block_enabled        => 1,
+        block_threshold      => 3,      # falhas definitivas para bloquear
+        block_window_days    => 7,      # janela para contar as falhas
+        block_days           => 30,     # duração do bloqueio automático (0 = até desbloquear)
+        block_typo_immediate => 1,      # domínio digitado errado: bloqueia na 1ª falha
+        alert_recipient_blocked => 1,
+
+        # Limpeza automática da fila (1.1.0)
+        queue_clean_enabled        => 0,
+        queue_max_age_hours        => 48,  # mensagens mais antigas voltam ao remetente (0 = não)
+        queue_clean_blocked        => 1,   # mensagens só para endereços bloqueados voltam ao remetente
+        queue_clean_frozen_bounces => 1,   # avisos de erro (bounces) congelados há mais de 12 h são apagados
 
         rbl_zones        => 'zen.spamhaus.org,b.barracudacentral.org,bl.spamcop.net,psbl.surriel.com,bl.mailspike.net,dnsbl-1.uceprotect.net',
         rbl_enabled      => 1,

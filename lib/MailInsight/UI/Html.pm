@@ -83,8 +83,8 @@ sub source { return t( 'source_' . ( $_[0] // 'other' ) ) }
 
 sub status_tag {
     my ($s) = @_;
-    my %cls  = ( delivered => 'ok', deferred => 'warn', failed => 'bad', discarded => 'bad' );
-    my %icon = ( delivered => '✓', deferred => '⏱', failed => '✕', discarded => '⛔' );
+    my %cls  = ( delivered => 'ok', deferred => 'warn', failed => 'bad', discarded => 'bad', refused => 'bad' );
+    my %icon = ( delivered => '✓', deferred => '⏱', failed => '✕', discarded => '⛔', refused => '⛔' );
     return '<span class="tag tag-' . ( $cls{$s} || 'muted' ) . '">' . ( $icon{$s} || '•' ) . ' ' . e( t("status_$s") ) . '</span>';
 }
 

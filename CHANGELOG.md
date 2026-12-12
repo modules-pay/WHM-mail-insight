@@ -3,6 +3,23 @@
 Todas as mudanças relevantes do Mail Insight ficam registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.1.0] - 2026-12-12
+
+### Adicionado
+- **Bloqueio automático de destinatários.** Endereços com 3 falhas definitivas (endereço ou domínio inexistente) em 7 dias, ou com domínio digitado errado (`gmail.con`), são bloqueados por 30 dias. Tudo é configurável. Falhas por SPF, spam, reputação ou caixa cheia não contam, e domínios do próprio servidor nunca são bloqueados.
+- **Integração com o Exim:** um router (`mailinsight_blocked`), instalado pelo `/etc/exim.conf.local`, recusa na hora os envios para endereços bloqueados. Eles não entram na fila e não contam para o limite de falhas por hora do cPanel. O instalador faz backup, valida com o `buildeximconf` e desfaz tudo se algo falhar. Para pular: `sh install.sh --no-exim`.
+- Nova página **Bloqueios** no WHM (listar, desbloquear, bloquear manualmente, situação do Exim), painel na tela da conta e novo status **Recusado (endereço bloqueado)**.
+- No cPanel, o cliente vê os endereços bloqueados da conta e pode desbloquear depois de corrigir o cadastro.
+- **Limpeza automática da fila** (desligada por padrão), a cada 10 minutos: devolve ao remetente, com aviso de erro, as mensagens paradas há mais de 48 h ou destinadas só a endereços bloqueados, e apaga os avisos de erro congelados há mais de 12 h. Também há o botão **Limpar agora** na página Fila.
+- Alerta por e-mail quando destinatários são bloqueados.
+- Comandos `mailinsight blocked`, `block`, `unblock`, `exim status|enable|disable` e `queue-clean`.
+
+## [1.0.5] - 2026-12-12
+
+### Corrigido
+- Assuntos coletados antes da 1.0.4 com acentos quebrados ("Confirma347343o") são recuperados na atualização ("Confirmação").
+- No cPanel, o cliente passa a ver o endereço completo dos destinatários (a máscara ficou desligada por padrão; pode ser religada em Configurações → Plugin do cPanel).
+
 ## [1.0.4] - 2026-12-12
 
 ### Adicionado

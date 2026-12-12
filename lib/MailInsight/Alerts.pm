@@ -160,6 +160,15 @@ sub detect {
         }
     }
 
+    # Destinatários bloqueados automaticamente na última hora (1 alerta por conta)
+    if ( MailInsight::Settings::get( 'alert_recipient_blocked', '1' ) eq '1' ) {
+        my $res = $dbh->selectall_arrayref( q{SELECT cpuser, GROUP_CONCAT(recipient, ', '), COUNT(*) FROM blocked_recipients
+            WHERE status = 'blocked' AND source = 'auto' AND blocked_at >= ? AND cpuser IS NOT NULL GROUP BY cpuser}, undef, $now - 3600 );
+        for my $r (@$res) {
+            $add->( $r->[0], 'recipient_blocked', 'warning', _t( 'alert_msg_recipient_blocked', user => $r->[0], n => $r->[2], list => substr( $r->[1], 0, 300 ) ) );
+        }
+    }
+
     if ( @new && !$opt{no_email} && send_email( \@new ) ) {
         $dbh->do( 'UPDATE alerts SET emailed = 1 WHERE id IN (' . join( ',', map { int $_->{id} } @new ) . ')' );
     }

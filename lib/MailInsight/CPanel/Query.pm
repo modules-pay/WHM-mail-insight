@@ -15,6 +15,7 @@ use MailInsight::Stats ();
 use MailInsight::Actions ();
 use MailInsight::Collector::Providers ();
 use MailInsight::Typo ();
+use MailInsight::Blocklist ();
 
 sub _mask_addr {
     my ($a) = @_;
@@ -26,6 +27,14 @@ sub _mask_addr {
 sub _mask_typos {
     my ($rows) = @_;
     return [ map { { %$_, recipient => _mask_addr( $_->{recipient} ), fixed => _mask_addr( $_->{fixed} ) } } @$rows ];
+}
+
+# Desbloqueio pedido pelo próprio cliente (só endereços bloqueados a partir da conta dele)
+sub unblock {
+    my ( $user, $rcpt ) = @_;
+    die "invalid user\n" if !defined $user || $user !~ /\A[a-z0-9_.\-]{1,32}\z/i;
+    return { ok => 0, error => 'disabled' } if !MailInsight::Settings::get_bool('cpanel_enabled');
+    return MailInsight::Blocklist::unblock( $rcpt, "$user (cPanel)", [$user] );
 }
 
 sub build {
@@ -53,7 +62,7 @@ sub build {
                 $to = substr( $l, 0, length($l) > 2 ? 2 : 1 ) . '***' . $d;
             }
             my $fix;
-            if ( $_->{status} eq 'failed' && $_->{recipient} =~ /\@([^@]+)\z/ ) {
+            if ( ( $_->{status} eq 'failed' || $_->{status} eq 'refused' ) && $_->{recipient} =~ /\@([^@]+)\z/ ) {
                 if ( my $sug = MailInsight::Typo::suggest($1) ) { ( $fix = $to ) =~ s/\@[^@]+\z/\@$sug/; }
             }
             {
@@ -88,6 +97,9 @@ sub build {
         last_collect => MailInsight::Settings::get_int('last_collect'),
         typos        => _mask_typos( $st->typo_recipients( $user, 30 ) ),
         discarded_24h => $st->discarded_count( $user, 86400 ),
+        blocked      => [ map { { recipient => _mask_addr( $_->{recipient} ), reason => ( split /:/, ( $_->{reason} // 'hard' ) )[0],
+                    blocked_at => $_->{blocked_at}, expires_at => $_->{expires_at} } } @{ MailInsight::Blocklist::list( cpuser => $user, limit => 200 ) } ],
+        can_unblock  => MailInsight::Settings::get_bool('cpanel_mask_rcpt') ? 0 : 1,
     };
 }
 

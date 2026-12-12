@@ -25,6 +25,12 @@ fi
 [ -x "$APP/bin/mailinsight" ] && "$APP/bin/mailinsight" stop >/dev/null 2>&1
 rm -f /etc/cron.d/mailinsight /etc/logrotate.d/mailinsight /usr/local/sbin/mailinsight
 
+echo "==> Removendo o bloqueio de destinatários do Exim"
+if [ -d "$APP/lib" ]; then
+    /usr/local/cpanel/3rdparty/bin/perl -I"$APP/lib" -MMailInsight::Exim -e 'binmode STDOUT, ":encoding(UTF-8)"; my $r = MailInsight::Exim::disable(); print $r->{ok} ? "    ok\n" : "    ! $r->{error}\n"' || true
+fi
+rm -rf /etc/mailinsight
+
 echo "==> Removendo o plugin do cPanel"
 if [ -f "$APP/cpanel-plugin.tar.gz" ]; then
     /usr/local/cpanel/scripts/uninstall_plugin "$APP/cpanel-plugin.tar.gz" --theme jupiter >/dev/null 2>&1 || true

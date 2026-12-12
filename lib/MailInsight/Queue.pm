@@ -12,7 +12,7 @@ use Encode ();
 use MailInsight ();
 use MailInsight::Util ();
 
-use constant EXIM     => '/usr/sbin/exim';
+use constant EXIM     => $ENV{MI_EXIM_BIN} || '/usr/sbin/exim';
 use constant MAX_SCAN => 20000;
 
 my $MSGID = qr/\A[0-9A-Za-z]{6}-[0-9A-Za-z]{6,11}-[0-9A-Za-z]{2,4}\z/;
@@ -109,6 +109,62 @@ sub parse_header {
         id => $id, ts => $ts + 0, sender => $sender, login => $login, auth => $auth, cpuser => $cpuser,
         frozen => $frozen, recipients => \@rcpts, subject => $subject, bounce => $sender eq '' ? 1 : 0,
     };
+}
+
+# "Desiste" das mensagens: o Exim para de tentar e devolve um aviso de erro ao remetente
+sub give_up {
+    my ( $ids, $actor, $cpuser, $why ) = @_;
+    my @ids = grep { /$MSGID/ } @$ids;
+    return 0 if !@ids;
+    my $n = 0;
+    while ( my @chunk = splice( @ids, 0, 100 ) ) {
+        my $r = MailInsight::Util::run( [ EXIM, '-Mg', @chunk ], undef, 120 );
+        $n += scalar @chunk if $r->{code} == 0;
+    }
+    MailInsight::Util::audit( $actor, $cpuser, 'queue_give_up', "$n ($why)" ) if $n;
+    return $n;
+}
+
+# Limpeza automática (serviço, a cada 10 minutos, se ativada nas configurações)
+#  - mensagens só para endereços bloqueados    -> desiste (remetente recebe aviso de erro)
+#  - mensagens na fila há mais de X horas       -> desiste (remetente recebe aviso de erro)
+#  - avisos de erro (bounces) congelados > 12 h -> apaga (não há a quem avisar)
+sub autoclean {
+    my (%o) = @_;
+    require MailInsight::Settings;
+    require MailInsight::Blocklist;
+    require MailInsight::Collector::Accounts;
+    my $now     = $o{now} || time;
+    my $max_age = MailInsight::Settings::get_int( 'queue_max_age_hours', 48 );
+    my $blocked = MailInsight::Settings::get_bool('queue_clean_blocked') ? MailInsight::Blocklist::blocked_set() : {};
+    my $bounces = MailInsight::Settings::get_bool('queue_clean_frozen_bounces');
+    my $msgs    = messages( $o{accounts} || MailInsight::Collector::Accounts->new );
+
+    my ( %giveup, %remove, %count );
+    for my $m (@$msgs) {
+        my $user = $m->{cpuser} // '-';
+        my $age  = $now - ( $m->{ts} || $now );
+        my @rc   = @{ $m->{recipients} };
+        if ( %$blocked && @rc && !grep { !$blocked->{$_} } @rc ) {
+            push @{ $giveup{$user}{blocked} }, $m->{id};
+        }
+        elsif ( $bounces && $m->{bounce} && $m->{frozen} && $age > 12 * 3600 ) {
+            push @{ $remove{$user} }, $m->{id};
+        }
+        elsif ( $max_age > 0 && $age > $max_age * 3600 ) {
+            push @{ $giveup{$user}{age} }, $m->{id};
+        }
+    }
+    for my $user ( keys %giveup ) {
+        for my $why ( keys %{ $giveup{$user} } ) {
+            $count{$why} += give_up( $giveup{$user}{$why}, 'auto', $user eq '-' ? undef : $user, $why );
+        }
+    }
+    for my $user ( keys %remove ) {
+        my $r = remove( $remove{$user}, 'auto', $user eq '-' ? undef : $user );
+        $count{frozen_bounce} += $r->{removed};
+    }
+    return \%count;
 }
 
 sub remove {

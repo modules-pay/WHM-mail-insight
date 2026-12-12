@@ -12,6 +12,8 @@
 #
 #  Opções:
 #    --skip-backfill   não importa o histórico dos logs antigos do Exim
+#    --no-exim         não instala o bloqueio de destinatários no Exim
+#                      (dá para ativar depois: mailinsight exim enable)
 #
 #  Rodar de novo atualiza a instalação e mantém o banco de dados.
 # =============================================================================
@@ -37,9 +39,11 @@ LOGROTATE=/etc/logrotate.d/mailinsight
 CLI=/usr/local/sbin/mailinsight
 
 SKIP_BACKFILL=0
+NO_EXIM=0
 for arg in "$@"; do
     case "$arg" in
         --skip-backfill) SKIP_BACKFILL=1 ;;
+        --no-exim) NO_EXIM=1 ;;
         *) echo "Opção desconhecida: $arg" >&2; exit 1 ;;
     esac
 done
@@ -201,6 +205,23 @@ if [ -f /etc/exim.conf ]; then
     else
         warn "o Exim não registra o assunto (+subject); a coluna Assunto ficará vazia."
     fi
+fi
+
+say "Bloqueio de destinatários no Exim"
+install -d -o root -g root -m 0755 /etc/mailinsight
+"$PERL" -I"$APP/lib" -MMailInsight::Blocklist -e 'MailInsight::Blocklist::write_file()' && chmod 0644 /etc/mailinsight/blocked_recipients
+if [ ! -x /usr/local/cpanel/scripts/buildeximconf ]; then
+    warn "buildeximconf não encontrado; integração com o Exim não instalada."
+elif [ "$NO_EXIM" -eq 1 ]; then
+    warn "pulado (--no-exim). Para ativar depois: mailinsight exim enable"
+else
+    "$PERL" -Mutf8 -I"$APP/lib" -MMailInsight::Settings -MMailInsight::Exim -e 'binmode STDOUT, ":encoding(UTF-8)";
+        if ( MailInsight::Settings::get( "exim_integration", "1" ) eq "0" ) { print "    ! desativado pelo administrador (para ligar: mailinsight exim enable)\n"; exit 0 }
+        if ( MailInsight::Exim::status()->{active} ) { print "    \e[0;32m✓\e[0m router mailinsight_blocked já ativo\n"; exit 0 }
+        my $r = MailInsight::Exim::enable();
+        if ( $r->{ok} ) { print "    \e[0;32m✓\e[0m router mailinsight_blocked ativo (autoteste: " . ( $r->{selftest} ? "ok" : "verifique com: mailinsight exim status" ) . ")\n" }
+        else { print "    ! não foi possível ativar: $r->{error}\n" }
+    ' || warn "falha ao configurar o Exim; rode: mailinsight exim status"
 fi
 
 echo

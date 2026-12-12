@@ -41,6 +41,7 @@ $SIG{HUP}  = sub { MailInsight::Settings::clear_cache() };
 MailInsight::Util::log_msg("mailinsightd $MailInsight::VERSION iniciado (pid $$)");
 
 my $last_collect = 0;
+my $last_queue   = 0;
 while ($running) {
     my $interval = eval { MailInsight::Settings::get_int( 'collect_interval', 60 ) } || 60;
     $interval = 30 if $interval < 30;
@@ -66,6 +67,17 @@ while ($running) {
             }
             1;
         } or MailInsight::Util::log_msg("erro nas tarefas diárias: $@");
+
+        if ( time - $last_queue >= 600 ) {    # limpeza da fila a cada 10 minutos
+            $last_queue = time;
+            eval {
+                my $q = MailInsight::Jobs::queue_clean();
+                my $t = 0;
+                $t += $_ for values %$q;
+                MailInsight::Util::log_msg( 'limpeza da fila: ' . join( ', ', map {"$_=$q->{$_}"} sort keys %$q ) ) if $t;
+                1;
+            } or MailInsight::Util::log_msg("erro na limpeza da fila: $@");
+        }
 
         MailInsight::DB::disconnect();    # não segura o banco entre as rodadas
     }
