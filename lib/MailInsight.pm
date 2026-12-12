@@ -8,7 +8,7 @@ use strict;
 use utf8;
 use warnings;
 
-our $VERSION = '1.0.3';
+our $VERSION = '1.0.4';
 
 our $HOME        = $ENV{MI_HOME}        || '/usr/local/mailinsight';
 our $DATA_DIR    = $ENV{MI_DATA_DIR}    || '/var/cpanel/mailinsight';

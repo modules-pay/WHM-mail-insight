@@ -95,6 +95,20 @@ sub render {
           . $self->_table( $d->{scripts}, t('col_script_dir'), sub { '<span class="mono">' . e( $_[0] ) . '</span>' } ) . '</div>';
     }
 
+    if ( $d->{discarded_24h} ) {
+        $h .= '<div class="flash bad">⛔ ' . e( t( 'cpanel_discarded_24h', n => num( $d->{discarded_24h} ) ) ) . '</div>';
+    }
+    if ( ref $d->{typos} eq 'ARRAY' && @{ $d->{typos} } ) {
+        $h .= '<div class="panel"><h2>⚠ ' . e( t('typo_title') ) . '</h2><p class="muted"><small>' . e( t('cpanel_typo_help') ) . '</small></p>'
+          . '<div class="scroll"><table class="t"><thead><tr><th>' . e( t('col_to') ) . '</th><th>' . e( t('col_suggestion') ) . '</th>'
+          . '<th class="n">' . e( t('col_attempts') ) . '</th><th>' . e( t('col_last') ) . '</th></tr></thead><tbody>';
+        for my $r ( @{ $d->{typos} } ) {
+            $h .= '<tr><td class="mono">' . e( $r->{recipient} ) . '</td><td class="mono"><strong>' . e( $r->{fixed} ) . '</strong></td>'
+              . '<td class="n">' . num( $r->{attempts} ) . '</td><td>' . e( MailInsight::UI::Html::datetime( $r->{last_ts} ) ) . '</td></tr>';
+        }
+        $h .= '</tbody></table></div></div>';
+    }
+
     if ( ref $d->{messages} eq 'ARRAY' ) {
         $h .= '<div class="panel"><h2>' . e( t('last_messages') ) . '</h2>';
         if ( !@{ $d->{messages} } ) { $h .= MailInsight::UI::Html::empty( t('no_messages') ); }
@@ -104,7 +118,7 @@ sub render {
             for my $m ( @{ $d->{messages} } ) {
                 $h .= '<tr><td style="white-space:nowrap">' . e( MailInsight::UI::Html::datetime( $m->{ts} ) ) . '</td>'
                   . '<td>' . e( $m->{from} ) . '<br><small class="muted">' . e( MailInsight::UI::Html::source( $m->{source} ) ) . '</small></td>'
-                  . '<td>' . e( $m->{to} ) . '</td><td>' . e( MailInsight::UI::Html::provider( $m->{provider}, $labels ) ) . '</td>'
+                  . '<td>' . e( $m->{to} ) . ( $m->{typo} ? '<br><span class="tag tag-warn">' . e( t( 'typo_suggest', fixed => $m->{typo} ) ) . '</span>' : '' ) . '</td><td>' . e( MailInsight::UI::Html::provider( $m->{provider}, $labels ) ) . '</td>'
                   . '<td>' . MailInsight::UI::Html::status_tag( $m->{status} ) . ( $m->{error} ? '<br><small class="muted">' . e( $m->{error} ) . '</small>' : '' ) . '</td>'
                   . '<td>' . e( $m->{subject} ) . '</td></tr>';
             }

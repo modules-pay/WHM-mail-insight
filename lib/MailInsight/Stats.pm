@@ -221,7 +221,8 @@ sub last_deliveries {
                       m.mailbox, m.sender, m.source, m.script, m.subject, m.client_ip
                FROM deliveries d LEFT JOIN messages m ON m.msgid = d.msgid WHERE $sw";
     my @p = @sp;
-    if ( defined $status && grep { $_ eq $status } qw(delivered deferred failed) ) { $sql .= ' AND d.status = ?'; push @p, $status; }
+    if ( defined $status && $status eq 'failed' ) { $sql .= q{ AND d.status IN ('failed', 'discarded')}; }
+    elsif ( defined $status && grep { $_ eq $status } qw(delivered deferred discarded) ) { $sql .= ' AND d.status = ?'; push @p, $status; }
     if ( defined $provider && $provider ne '' ) { $sql .= ' AND d.provider = ?'; push @p, $provider; }
     $limit = int( $limit || 100 );
     $limit = 1000 if $limit > 1000;
@@ -234,7 +235,7 @@ sub top_domains {
     my ( $sw, @sp ) = $self->_scope_sql($cpuser);
     $limit = int( $limit || 20 );
     my $res = $self->{dbh}->selectall_arrayref(
-        "SELECT rcpt_domain, SUM(status = 'delivered'), SUM(status = 'deferred'), SUM(status = 'failed')
+        "SELECT rcpt_domain, SUM(status = 'delivered'), SUM(status = 'deferred'), SUM(status IN ('failed', 'discarded'))
          FROM deliveries WHERE ts >= ? AND rcpt_domain IS NOT NULL AND $sw
          GROUP BY rcpt_domain ORDER BY COUNT(*) DESC LIMIT $limit",
         undef, time - ( $days || 30 ) * 86400, @sp );
@@ -244,6 +245,36 @@ sub top_domains {
 sub last_hour_count {
     my ( $self, $cpuser ) = @_;
     my ($n) = $self->{dbh}->selectrow_array( 'SELECT COUNT(*) FROM deliveries WHERE cpuser = ? AND ts >= ?', undef, $cpuser, time - 3600 );
+    return $n || 0;
+}
+
+# Destinatários que falharam e têm domínio provavelmente digitado errado
+# [ { recipient, domain, suggestion, attempts, last_ts, cpuser } ]
+sub typo_recipients {
+    my ( $self, $cpuser, $days ) = @_;
+    require MailInsight::Typo;
+    my ( $sw, @sp ) = $self->_scope_sql( $cpuser, 'cpuser' );
+    my $rows = $self->{dbh}->selectall_arrayref(
+        "SELECT recipient, rcpt_domain, cpuser, COUNT(*), MAX(ts) FROM deliveries
+         WHERE status = 'failed' AND ts >= ? AND rcpt_domain IS NOT NULL AND $sw
+         GROUP BY recipient, rcpt_domain, cpuser ORDER BY MAX(ts) DESC",
+        undef, time - ( $days || 30 ) * 86400, @sp );
+    my @out;
+    for my $r (@$rows) {
+        my $sug = MailInsight::Typo::suggest( $r->[1] ) or next;
+        ( my $fixed = $r->[0] ) =~ s/\@[^@]+\z/\@$sug/;
+        push @out, { recipient => $r->[0], domain => $r->[1], suggestion => $sug, fixed => $fixed,
+            cpuser => $r->[2], attempts => $r->[3], last_ts => $r->[4] };
+    }
+    return \@out;
+}
+
+# Quantas mensagens o cPanel descartou por limite no período
+sub discarded_count {
+    my ( $self, $cpuser, $seconds ) = @_;
+    my ( $sw, @sp ) = $self->_scope_sql( $cpuser, 'cpuser' );
+    my ($n) = $self->{dbh}->selectrow_array( "SELECT COUNT(*) FROM deliveries WHERE status = 'discarded' AND ts >= ? AND $sw",
+        undef, time - ( $seconds || 86400 ), @sp );
     return $n || 0;
 }
 

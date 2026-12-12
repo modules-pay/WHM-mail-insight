@@ -30,12 +30,13 @@ sub detect {
     my @new;
 
     my $add = sub {
-        my ( $user, $type, $sev, $msg, $force ) = @_;
+        my ( $user, $type, $sev, $msg, $force, $cool_secs ) = @_;
         if ( !$force ) {
             my $cool = MailInsight::Settings::get_int( 'alert_cooldown', 60 );
             $cool = 5 if $cool < 5;
+            $cool_secs ||= $cool * 60;
             my ($dup) = $dbh->selectrow_array( 'SELECT 1 FROM alerts WHERE cpuser = ? AND type = ? AND ts >= ? LIMIT 1',
-                undef, $user, $type, $now - $cool * 60 );
+                undef, $user, $type, $now - $cool_secs );
             return if $dup;
         }
         $dbh->do( 'INSERT INTO alerts (ts, cpuser, type, severity, message) VALUES (?, ?, ?, ?, ?)', undef, $now, $user, $type, $sev, $msg );
@@ -129,6 +130,33 @@ sub detect {
             WHERE dim = 'script' AND first_ts >= ? AND delivered + failed + deferred >= CAST(? AS INTEGER)}, undef, $now - 3600, $smn );
         for my $r (@$res) {
             $add->( $r->[0], "new_script:$r->[1]", 'warning', _t( 'alert_msg_new_script', user => $r->[0], path => $r->[1], n => $r->[2] ) );
+        }
+    }
+
+    # E-mails descartados pelo próprio cPanel (limite de envios ou de falhas por hora)
+    if ( MailInsight::Settings::get( 'alert_limit_blocked', '1' ) eq '1' ) {
+        my $res = $dbh->selectall_arrayref( q{SELECT cpuser, COUNT(*), MAX(error) FROM deliveries
+            WHERE status = 'discarded' AND ts >= ? AND cpuser IS NOT NULL GROUP BY cpuser}, undef, $now - 3600 );
+        for my $r (@$res) {
+            my ( $u, $n, $err ) = @$r;
+            my ($dom) = ( $err // '' ) =~ /Domain (\S+) has exceeded/;
+            $add->( $u, 'limit_blocked', 'warning',
+                _t( 'alert_msg_limit_blocked', user => $u, n => $n, domain => $dom // $u, reason => substr( $err // '', 0, 140 ) ) );
+        }
+    }
+
+    # Destinatário com domínio provavelmente digitado errado (1 alerta por endereço a cada 24 h)
+    if ( MailInsight::Settings::get( 'alert_typo_domain', '1' ) eq '1' ) {
+        require MailInsight::Typo;
+        my $res = $dbh->selectall_arrayref( q{SELECT cpuser, recipient, rcpt_domain, COUNT(*) FROM deliveries
+            WHERE status = 'failed' AND ts >= ? AND cpuser IS NOT NULL AND rcpt_domain IS NOT NULL
+            GROUP BY cpuser, recipient, rcpt_domain}, undef, $now - 3600 );
+        for my $r (@$res) {
+            my ( $u, $rcpt, $dom, $n ) = @$r;
+            my $sug = MailInsight::Typo::suggest($dom) or next;
+            ( my $fixed = $rcpt ) =~ s/\@[^@]+\z/\@$sug/;
+            $add->( $u, "typo_domain:$rcpt", 'warning',
+                _t( 'alert_msg_typo_domain', user => $u, rcpt => $rcpt, fixed => $fixed, n => $n ), 0, 86400 );
         }
     }
 

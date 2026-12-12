@@ -314,10 +314,29 @@ sub page_dashboard {
 
     my @src = map { { label => MailInsight::UI::Html::source( $_->{value} ), value => $_->{sent} } } @{ $st->by_dim( 'source', $period ) };
     my $alerts = $self->alerts_list( 1, 6 );
+    my $typos  = $self->typo_panel( $st->typo_recipients( undef, 30 ), 1 );
     $h .= '<div class="grid2"><div class="panel"><h2>' . e( t('by_source') ) . '</h2>' . MailInsight::UI::Html::chart_hbars( \@src ) . '</div>'
       . '<div class="panel"><h2>' . e( t('open_alerts') ) . '</h2>' . ( $alerts || MailInsight::UI::Html::empty( t('no_alerts') ) )
       . '<p><a href="' . BASE . '?page=alerts">' . e( t('nav_alerts') ) . ' →</a></p></div></div>';
+    $h .= "<br>$typos" if $typos;
     return $h;
+}
+
+# Destinatários com domínio provavelmente digitado errado
+sub typo_panel {
+    my ( $self, $rows, $show_user ) = @_;
+    return '' if !@$rows;
+    my $h = '<div class="panel"><h2>⚠ ' . e( t('typo_title') ) . '</h2><p class="muted"><small>' . e( t('typo_help') ) . '</small></p>'
+      . '<div class="scroll"><table class="t"><thead><tr>' . ( $show_user ? '<th data-sort>' . e( t('col_account') ) . '</th>' : '' )
+      . '<th data-sort>' . e( t('col_to') ) . '</th><th>' . e( t('col_suggestion') ) . '</th>'
+      . '<th class="n" data-sort>' . e( t('col_attempts') ) . '</th><th data-sort>' . e( t('col_last') ) . '</th></tr></thead><tbody>';
+    for my $r ( @$rows[ 0 .. ( @$rows > 50 ? 49 : $#$rows ) ] ) {
+        $h .= '<tr>' . ( $show_user ? '<td>' . $self->account_link( $r->{cpuser} ) . '</td>' : '' )
+          . '<td class="mono">' . e( $r->{recipient} ) . '</td><td class="mono"><strong>' . e( $r->{fixed} ) . '</strong></td>'
+          . qq{<td class="n" data-v="$r->{attempts}">} . num( $r->{attempts} ) . '</td>'
+          . qq{<td data-v="$r->{last_ts}">} . e( MailInsight::UI::Html::datetime( $r->{last_ts} ) ) . '</td></tr>';
+    }
+    return $h . '</tbody></table></div></div>';
 }
 
 sub page_accounts {
@@ -457,9 +476,14 @@ sub page_account {
       . '<div class="panel">' . _panel_head( t('dns_auth'), $self->action_form( 'dns_run', { user => $user }, t('btn_check_now') ) )
       . $self->dns_table( MailInsight::Reputation::dns_results( [$user] ), 0 ) . '</div></div><br>';
 
+    $h .= $self->typo_panel( $st->typo_recipients( $user, 30 ), 0 );
+    if ( my $disc = $st->discarded_count( $user, 86400 ) ) {
+        $h .= '<div class="flash bad">⛔ ' . e( t( 'discarded_24h', n => num($disc) ) ) . '</div>';
+    }
+
     my $sf    = $req->q('status');
     my $links = '<span class="seg">';
-    for my $it ( [ '' => t('all') ], [ delivered => t('status_delivered') ], [ failed => t('status_failed') ], [ deferred => t('status_deferred') ] ) {
+    for my $it ( [ '' => t('all') ], [ delivered => t('status_delivered') ], [ failed => t('status_failed') ], [ deferred => t('status_deferred') ], [ discarded => t('status_discarded') ] ) {
         $links .= '<a href="' . e( url( BASE, page => 'account', user => $user, period => $period, status => $it->[0], @range ) . '#msgs' ) . '"'
           . ( $sf eq $it->[0] ? ' class="on"' : '' ) . '>' . e( $it->[1] ) . '</a>';
     }
@@ -484,7 +508,7 @@ sub messages_table {
         $h .= '<tr><td style="white-space:nowrap">' . e( MailInsight::UI::Html::datetime( $r->{ts} ) ) . '</td>'
           . ( $show_user ? '<td>' . $self->account_link( $r->{cpuser} ) . '</td>' : '' )
           . '<td>' . e($from) . '<br><small class="muted">' . e( MailInsight::UI::Html::source( $r->{source} ) ) . ( $r->{client_ip} ? ' · ' . e( $r->{client_ip} ) : '' ) . '</small></td>'
-          . '<td>' . e( $r->{recipient} ) . '</td><td>' . e( MailInsight::UI::Html::provider( $r->{provider}, $self->{labels} ) ) . '</td>'
+          . '<td>' . e( $r->{recipient} ) . MailInsight::UI::Html::typo_hint( $r->{recipient}, $r->{status} ) . '</td><td>' . e( MailInsight::UI::Html::provider( $r->{provider}, $self->{labels} ) ) . '</td>'
           . '<td>' . MailInsight::UI::Html::status_tag( $r->{status} ) . ( $r->{error} ? '<br><small class="muted">' . e( substr( $r->{error}, 0, 140 ) ) . '</small>' : '' ) . '</td>'
           . '<td>' . e( substr( $r->{subject} // '', 0, 80 ) ) . '</td></tr>';
     }
@@ -734,7 +758,8 @@ sub page_settings {
       . $field->( 'retention_daily', 'number', 'min="60" max="3650"' ) . $field->( 'collect_interval', 'number', 'min="30" max="3600"' )
       . $field->( 'daily_hour', 'number', 'min="0" max="23"' ) . $field->( 'count_forwards', 'bool' ) . '</div></div>';
     $h .= '<div class="panel"><h2>' . e( t('settings_alerts') ) . '</h2><div class="settings-grid">'
-      . $field->( 'alerts_enabled', 'bool' ) . $field->( 'alert_email', 'email', 'placeholder="' . e( MailInsight::Alerts::recipient() ) . '"' )
+      . $field->( 'alerts_enabled', 'bool' ) . $field->( 'alert_limit_blocked', 'bool' ) . $field->( 'alert_typo_domain', 'bool' )
+      . $field->( 'alert_email', 'email', 'placeholder="' . e( MailInsight::Alerts::recipient() ) . '"' )
       . join( '', map { $field->($_) } qw(alert_hourly_limit alert_daily_limit alert_spike_factor alert_spike_min alert_fail_rate alert_fail_min alert_multi_ip alert_new_script_min alert_cooldown) )
       . '</div></div>';
     $h .= '<div class="panel"><h2>' . e( t('settings_auto_suspend') ) . '</h2><div class="settings-grid">'
@@ -898,7 +923,7 @@ sub save_settings {
         $v = $max if $v > $max;
         MailInsight::Settings::set( $k, int $v );
     }
-    for my $k (qw(count_forwards alerts_enabled auto_suspend cpanel_enabled cpanel_show_scripts cpanel_show_messages cpanel_mask_rcpt rbl_enabled dns_auth_enabled)) {
+    for my $k (qw(count_forwards alerts_enabled alert_limit_blocked alert_typo_domain auto_suspend cpanel_enabled cpanel_show_scripts cpanel_show_messages cpanel_mask_rcpt rbl_enabled dns_auth_enabled)) {
         MailInsight::Settings::set( $k, $in->{$k} eq '1' ? 1 : 0 ) if defined $in->{$k};
     }
     MailInsight::Settings::set( 'language', $in->{language} ) if defined $in->{language} && $MailInsight::UI::Lang::LANGS{ $in->{language} };

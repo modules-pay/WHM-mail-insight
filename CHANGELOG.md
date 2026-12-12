@@ -3,6 +3,18 @@
 Todas as mudanças relevantes do Mail Insight ficam registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.0.4] - 2026-12-12
+
+### Adicionado
+- Detecção de destinatários com domínio provavelmente digitado errado (ex.: `gmail.con`, `hotamil.com`), com a sugestão do endereço certo na tela da conta, no painel, no cPanel do cliente e em alerta por e-mail (no máximo um por endereço a cada 24 h).
+- Novo status **Descartado (limite do cPanel)** para e-mails que o próprio cPanel descartou porque o domínio atingiu o limite de envios ou de falhas por hora, com filtro próprio e alerta ao admin.
+- Aviso na tela da conta (WHM e cPanel) quando houve descartes nas últimas 24 horas.
+
+### Corrigido
+- Assuntos com acento aparecem corretamente ("Rádio A voz da Salvação" em vez de "R341dio A voz da Salva347343o"). Assuntos codificados (`=?UTF-8?B?...?=`) também são decodificados.
+- Mensagens de erro de várias linhas do servidor remoto aparecem numa linha só, sem o `\n` literal.
+- Dados já coletados são ajustados na atualização (status de descarte e mensagens de erro).
+
 ## [1.0.3] - 2026-12-11
 
 ### Alterado

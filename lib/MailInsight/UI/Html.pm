@@ -83,9 +83,19 @@ sub source { return t( 'source_' . ( $_[0] // 'other' ) ) }
 
 sub status_tag {
     my ($s) = @_;
-    my %cls  = ( delivered => 'ok', deferred => 'warn', failed => 'bad' );
-    my %icon = ( delivered => '✓', deferred => '⏱', failed => '✕' );
+    my %cls  = ( delivered => 'ok', deferred => 'warn', failed => 'bad', discarded => 'bad' );
+    my %icon = ( delivered => '✓', deferred => '⏱', failed => '✕', discarded => '⛔' );
     return '<span class="tag tag-' . ( $cls{$s} || 'muted' ) . '">' . ( $icon{$s} || '•' ) . ' ' . e( t("status_$s") ) . '</span>';
+}
+
+# Sugestão para destinatário com domínio digitado errado (só em falhas)
+sub typo_hint {
+    my ( $rcpt, $status ) = @_;
+    return '' if !defined $rcpt || ( $status // '' ) ne 'failed' || $rcpt !~ /\@([^@]+)\z/;
+    require MailInsight::Typo;
+    my $sug = MailInsight::Typo::suggest($1) or return '';
+    ( my $fixed = $rcpt ) =~ s/\@[^@]+\z/\@$sug/;
+    return '<br><span class="tag tag-warn" title="' . e( t('typo_help') ) . '">' . e( t( 'typo_suggest', fixed => $fixed ) ) . '</span>';
 }
 
 sub mask {

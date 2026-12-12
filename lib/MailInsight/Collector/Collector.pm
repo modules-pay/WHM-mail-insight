@@ -100,6 +100,11 @@ sub finish {
     return;
 }
 
+sub is_local_limit {
+    my ($err) = @_;
+    return defined $err && $err =~ /has exceeded the max .{0,40}per hour/i ? 1 : 0;
+}
+
 sub _cwd {
     my ( $self, $e ) = @_;
     ( my $cwd = $e->{cwd} ) =~ s{/+\z}{};
@@ -185,6 +190,8 @@ sub _delivery {
     my $rcpt = $e->{recipient};
     return if $rcpt eq '';
     my $status   = $e->{status};
+    # Descartado pelo próprio cPanel (limite de envios ou de falhas por hora): não chegou a sair
+    $status = 'discarded' if $status eq 'failed' && is_local_limit( $e->{error} );
     my $provider = $self->{providers}->classify( $e->{local}, $e->{host}, $e->{domain} );
 
     # Deduplicação por (mensagem, destinatário)
@@ -210,7 +217,7 @@ sub _delivery {
     }
 
     $self->{deliveries}++;
-    $self->{agg}->add( $e->{ts}, $msg->{cpuser}, $status,
+    $self->{agg}->add( $e->{ts}, $msg->{cpuser}, $status eq 'discarded' ? 'failed' : $status,
         { provider => $provider, mailbox => $msg->{mailbox}, source => $msg->{source}, script => $msg->{script} } );
     return;
 }

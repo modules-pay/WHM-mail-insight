@@ -14,6 +14,19 @@ use MailInsight::Settings ();
 use MailInsight::Stats ();
 use MailInsight::Actions ();
 use MailInsight::Collector::Providers ();
+use MailInsight::Typo ();
+
+sub _mask_addr {
+    my ($a) = @_;
+    return $a if !MailInsight::Settings::get_bool('cpanel_mask_rcpt') || $a !~ /\A(.+)(\@.+)\z/;
+    my ( $l, $d ) = ( $1, $2 );
+    return substr( $l, 0, length($l) > 2 ? 2 : 1 ) . '***' . $d;
+}
+
+sub _mask_typos {
+    my ($rows) = @_;
+    return [ map { { %$_, recipient => _mask_addr( $_->{recipient} ), fixed => _mask_addr( $_->{fixed} ) } } @$rows ];
+}
 
 sub build {
     my ( $user, $period, $from, $to ) = @_;
@@ -39,8 +52,12 @@ sub build {
                 my ( $l, $d ) = ( $1, $2 );
                 $to = substr( $l, 0, length($l) > 2 ? 2 : 1 ) . '***' . $d;
             }
+            my $fix;
+            if ( $_->{status} eq 'failed' && $_->{recipient} =~ /\@([^@]+)\z/ ) {
+                if ( my $sug = MailInsight::Typo::suggest($1) ) { ( $fix = $to ) =~ s/\@[^@]+\z/\@$sug/; }
+            }
             {
-                ts => $_->{ts} + 0, from => $_->{mailbox} // $_->{sender}, to => $to, provider => $_->{provider}, status => $_->{status},
+                ts => $_->{ts} + 0, from => $_->{mailbox} // $_->{sender}, to => $to, provider => $_->{provider}, status => $_->{status}, typo => $fix,
                 error => defined $_->{error} ? substr( $_->{error}, 0, 160 ) : undef, source => $_->{source},
                 subject => defined $_->{subject} ? substr( $_->{subject}, 0, 100 ) : undef,
             }
@@ -69,6 +86,8 @@ sub build {
         outgoing     => MailInsight::Actions::outgoing_status($user),
         labels       => MailInsight::Collector::Providers::labels(),
         last_collect => MailInsight::Settings::get_int('last_collect'),
+        typos        => _mask_typos( $st->typo_recipients( $user, 30 ) ),
+        discarded_24h => $st->discarded_count( $user, 86400 ),
     };
 }
 

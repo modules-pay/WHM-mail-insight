@@ -12,7 +12,7 @@ use warnings;
 use DBI ();
 use MailInsight ();
 
-use constant SCHEMA_VERSION => 1;
+use constant SCHEMA_VERSION => 2;
 
 my $DBH;
 
@@ -75,7 +75,7 @@ sub _migrate {
     $current ||= 0;
     return if $current >= SCHEMA_VERSION;
 
-    my %migrations = ( 1 => \&_migration1 );
+    my %migrations = ( 1 => \&_migration1, 2 => \&_migration2 );
     for my $v ( sort { $a <=> $b } keys %migrations ) {
         next if $v <= $current;
         $dbh->begin_work;
@@ -175,6 +175,22 @@ sub _migration1 {
     return;
 }
 
+# 1.0.4: status "discarded" (limite do cPanel), erros de várias linhas numa só e novas configurações
+sub _migration2 {
+    my ($dbh) = @_;
+    $dbh->do(q{UPDATE deliveries SET status = 'discarded'
+        WHERE status = 'failed' AND error LIKE '%has exceeded the max %per hour%'});
+    my $rows = $dbh->selectall_arrayref(q{SELECT id, error FROM deliveries WHERE error LIKE '%\n%'});
+    if (@$rows) {
+        require MailInsight::Collector::Parser;
+        my $upd = $dbh->prepare('UPDATE deliveries SET error = ? WHERE id = ?');
+        $upd->execute( substr( MailInsight::Collector::Parser::clean_error( $_->[1] ), 0, 300 ), $_->[0] ) for @$rows;
+    }
+    $dbh->do('CREATE INDEX IF NOT EXISTS idx_deliveries_status_ts ON deliveries (status, ts)');
+    _seed_settings($dbh);    # acrescenta as configurações novas sem mexer nas existentes
+    return;
+}
+
 sub default_settings {
     return (
         language             => 'pt_BR',
@@ -191,6 +207,8 @@ sub default_settings {
         count_forwards       => 1,
 
         alerts_enabled         => 1,
+        alert_limit_blocked    => 1,      # cPanel descartou e-mails da conta por limite
+        alert_typo_domain      => 1,      # destinatário com domínio provavelmente digitado errado
         alert_hourly_limit     => 500,
         alert_daily_limit      => 3000,
         alert_spike_factor     => 5,
